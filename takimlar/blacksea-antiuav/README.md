@@ -102,11 +102,27 @@ Sistemde kendi eğittiğimiz iki model hızlandırıcıda çalışır.
 | FPS | (yapılacak) |
 | Gecikme ortalama / p95 (ms) | (yapılacak) |
 
-(yapılacak) Hızlandırıcılı ve yalnız CPU çalışmanın karşılaştırması: hız kazanımı, doğruluk farkı ve takip kalitesine etkisi.
+### Hızlandırıcı ile yalnız CPU karşılaştırması
+
+Aynı modeller, aynı test verisi ve aynı giriş boyutuyla üç farklı çalışma biçiminde ölçülmüştür. Değerler `olcum/calistir.py` ile alınacaktır.
+
+| Çalışma biçimi | Görüntü modeli FPS | Görüntü gecikmesi ort. / p95 (ms) | Ses modeli gecikmesi ort. / p95 (ms) | Uçtan uca takip döngüsü FPS | mAP@0.5 | Ses F1 |
+|---|---|---|---|---|---|---|
+| Yalnız CPU (4× ARM Cortex-A53) | (ölçülecek) | (ölçülecek) | (ölçülecek) | (ölçülecek) | (ölçülecek) | (ölçülecek) |
+| Tek C7x hızlandırıcı çekirdeği (iki model aynı çekirdekte) | (ölçülecek) | (ölçülecek) | (ölçülecek) | (ölçülecek) | (ölçülecek) | (ölçülecek) |
+| İki C7x çekirdeği (görüntü ve ses modeli ayrı çekirdeklerde) | (ölçülecek) | (ölçülecek) | (ölçülecek) | (ölçülecek) | (ölçülecek) | (ölçülecek) |
+
+(yapılacak) Sonuçların yorumu: hız kazanımı, hızlandırıcıya derlemenin (nicemleme) doğruluğa etkisi ve FPS'in takip kalitesine etkisi (yüksek FPS'te drone'un kadrajdan kaçmadan izlenmesi).
 
 ## Demo videosu
 
-(yapılacak) YouTube bağlantısı (liste dışı ya da herkese açık), 30–90 saniye, kesintisiz ve kurgusuz canlı çekim: drone kadraj dışından uçarken sistemin sesle yönelmesi, görüntüyle doğrulaması ve pan-tilt ile takip etmesi.
+(yapılacak) YouTube bağlantısı (liste dışı ya da herkese açık), 30–90 saniye, kesintisiz ve kurgusuz canlı çekim.
+
+Planlanan akış:
+
+1. Drone kadraj dışındayken sistemin sesi duyup kamerayı o yöne çevirmesi.
+2. Görüntü modelinin drone'u tespit edip doğrulaması ve pan-tilt ile takibe başlaması.
+3. **Drone kadrajdan çıktığında sistemin onu sesle yeniden bulup tekrar kadraja alması.**
 
 ## Bu yarışmadaki katkı
 
