@@ -10,5 +10,5 @@ Planlanan dosyalar:
 | `drone_takip.py` (yapılacak) | Canlı uygulama: kamera, ses, iki model, takip ve gimbal kontrolü |
 | `kamera.py` (yapılacak) | CSI kameradan görüntü okuma, ayrı thread, yalnızca en son kare |
 | `ses.py` (yapılacak) | STM32'den gelen stereo sesi okuma, log-mel spektrogram, GCC-PHAT ile yön bulma |
-| `gimbal.py` (yapılacak) | Hedef açıları PID ile hesaplayıp STM32'ye USB seri port üzerinden gönderme |
-| `firmware/stm32/` (yapılacak) | STM32 Nucleo-G4 yazılımı: I2S ile iki INMP441 okuma, PWM ile iki servo sürme, USB sanal seri port |
+| `gimbal.py` (yapılacak) | Hedef açıları PID ile hesaplayıp servoları T3-GEM-O1'in PWM pinlerinden sürme |
+| `firmware/stm32/` (yapılacak) | STM32 Nucleo-G4 yazılımı: I2S ile iki INMP441'den ham ses okuma ve USB sanal seri port üzerinden T3'e aktarma (hesap yapmaz) |

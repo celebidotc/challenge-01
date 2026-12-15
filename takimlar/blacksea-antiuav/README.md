@@ -27,8 +27,19 @@ Küçük drone'lar tesis, kamp alanı ya da etkinlik alanı gibi korunması gere
 - **T3 Gemstone O1 geliştirme kartı:** Kamera, iki yapay zekâ modeli, yön hesabı, takip ve PID.
 - **Kamera:** Raspberry Pi Camera Module v2 NoIR (Sony IMX219, 62° yatay görüş açısı), MIPI CSI ile karta bağlı. Pan-tilt düzeneğinin üstüne monte edilir.
 - **Mikrofonlar:** 2 adet INMP441 I2S MEMS mikrofon, aralarında 10–15 cm mesafe, aynı I2S hattında sol ve sağ kanal (stereo, ortak saat).
-- **Mikrodenetleyici:** STM32 Nucleo-G4 kartı. I2S ile iki mikrofonu okur, PWM ile iki servoyu sürer, karta USB (ST-LINK sanal seri port) ile bağlıdır: stereo sesi karta gönderir, karttan servo açılarını alır. STM32 yalnızca ham ses örneklerini aktaran ve servo sinyali üreten bir giriş/çıkış arabirimidir; yapay zekâ çıkarımı, spektrogram, yön hesabı, takip ve PID dahil tüm hesaplama T3-GEM-O1 üzerinde yapılır (şartname: çıkarım yalnızca T3-GEM-O1 üzerinde).
-- **Gimbal:** 2 adet MG90S servo (pan: alt, 180°; tilt: üst) ve SG90/MG90S uyumlu pan-tilt braketi. Servo besleme hattında 470–1000 µF kondansatör.
+- **Mikrofon arabirimi:** STM32 Nucleo-G4 kartı, yalnızca iki mikrofonun I2S sesini USB'ye aktaran bir ses arabirimi olarak kullanılır. Ayrıntısı aşağıda.
+- **Gimbal:** 2 adet MG90S servo (pan: alt, 180°; tilt: üst) ve SG90/MG90S uyumlu pan-tilt braketi. Servolar doğrudan T3-GEM-O1'in 5V güç hattından beslenir ve kartın PWM pinlerinden sürülür. Servo besleme hattında 470–1000 µF kondansatör.
+
+### Mikrofonlar için neden STM32 kullanıldı
+
+Bu ara kart bir tercih değil, mecburiyettir:
+
+- **Yön bulmak için iki mikrofonun aynı saatle örneklenmesi gerekir.** Sesin iki mikrofona ulaşma arasındaki fark mikrosaniyeler mertebesindedir. İki ayrı USB mikrofonun saatleri birbirinden bağımsız kaydığı için bu fark güvenilir ölçülemez; bu yüzden iki ayrı USB mikrofon kullanılamaz.
+- **Hazır USB mikrofon dizileri Türkiye'de bulunamadı.** İki kanalı aynı saatle veren ve Linux'ta sürücüsüz çalışan USB mikrofon dizileri (ör. ReSpeaker USB Mic Array) yurt içi satış sitelerinde bulunamadı. Bulunabilen ReSpeaker modelleri Raspberry Pi'ye özel sürücü isteyen I2S HAT'lerdi.
+- **I2S mikrofonları doğrudan T3-GEM-O1'e bağlamak doğrulanamadı.** Kullandığımız INMP441 mikrofonlar ortak saatli stereo kayıt için uygundur ama I2S arabirimiyle çalışır. T3-GEM-O1'in pin başlığında I2S (McASP) girişinin hazır ve belgelenmiş bir şekilde açılabildiğini doğrulayamadık. Teslim süresi içinde bu riski almamak için I2S sesi USB'ye aktaran bir ara kart kullandık.
+- **Elde bulunan kart kullanıldı.** STM32 Nucleo-G4'te I2S arabirimi ve USB sanal seri port (ST-LINK) hazır olduğu için ek bir parça almaya gerek kalmadı.
+
+**STM32 hiçbir hesap yapmaz.** Yalnızca iki mikrofonun ham ses örneklerini okuyup değiştirmeden USB üzerinden T3-GEM-O1'e aktarır; işlevi bir USB ses kartınınkiyle aynıdır. Servoları sürmez, yapay zekâ modeli ya da sinyal işleme çalıştırmaz. Spektrogram, drone sesi modeli, GCC-PHAT yön hesabı, görüntü modeli, takip, PID ve servo kontrolü dahil tüm hesaplama T3-GEM-O1 üzerinde yapılır (şartname: çıkarım işlemlerinin tamamı yalnızca T3-GEM-O1 üzerinde yapılır). Jüri Heyeti'nin çalıştırdığı `degerlendir.sh` de STM32 olmadan, yalnızca `test-seti/` ile çalışır.
 - **Hedef:** Gerçek bir drone (demo videosunda canlı uçuş).
 
 Düzenek fotoğrafı: (yapılacak: `docs/duzenek.jpg`)
@@ -42,7 +53,7 @@ Kurulum tamamlandıktan sonra uygulama internet bağlantısı olmadan çalışma
 ```bash
 # Kurulum (repo kök dizininden)
 pip install -r takimlar/blacksea-antiuav/requirements.txt
-# (yapılacak: model dosyası indirme / kurulum.sh adımları, STM32 yazılımının yüklenmesi)
+# (yapılacak: model dosyası indirme / kurulum.sh adımları, STM32 ses aktarım yazılımının yüklenmesi)
 
 # Uygulamayı çalıştırma
 # (yapılacak: ör. sudo python3 takimlar/blacksea-antiuav/src/drone_takip.py)
@@ -78,7 +89,7 @@ Sistemde kendi eğittiğimiz iki model hızlandırıcıda çalışır.
 - **Eğitim verisi:** (yapılacak) Açık drone sesi veri setleri; seçim ve lisans kontrolü sürüyor. Kendi drone'umuzun ses kayıtları da eklenecek.
 - **Test verisi:** (yapılacak) `test-seti/ses/` altında, eğitimde kullanılmamış kayıtlar.
 - **Eğitim süreci:** (yapılacak) PC'de; betikler `training/` altında.
-- **Hızlandırıcıda / CPU'da çalışan kısım:** (yapılacak) CNN C7x'te; spektrogram hesabı ve GCC-PHAT yön bulma ARM CPU'da; ses okuma ve servo PWM STM32'de.
+- **Hızlandırıcıda / CPU'da çalışan kısım:** (yapılacak) CNN C7x'te; spektrogram hesabı ve GCC-PHAT yön bulma ARM CPU'da; servo PWM üretimi de T3-GEM-O1'de; STM32 yalnızca ham sesi USB'ye aktarır.
 
 ## Sonuçlar
 
