@@ -29,3 +29,20 @@ python3 modelmaker_veri_hazirla.py --proje ~/edgeai-tensorlab/edgeai-modelmaker/
 cd ~/edgeai-tensorlab/edgeai-modelmaker
 ./run_modelmaker.sh AM67A ~/drone/config_drone_deneme.yaml   # 1 epoch deneme + derleme
 ```
+
+## Ek veri (video setlerinden seyrek kare)
+
+`video_kare_cikar.py` Anti-UAV300'ün RGB videolarından ve DUT takip setinin kare dizilerinden her N karede bir kare alıp COCO JSON üretir. Bu kaynaklar `modelmaker_veri_hazirla.py`'ye ek `--train` girdisi olarak verilir; doğrulama yine DUT val ile yapılır, test yine DUT test'ten ayrılan 500 görüntüdür.
+
+```bash
+python3 video_kare_cikar.py antiuav300 ~/veri/antiuav300/<acilan_klasor> ~/veri/antiuav300_kare --bolumler train val --adim 15
+python3 video_kare_cikar.py kare_dizisi ~/veri/dut_takip/img ~/veri/dut_takip_kare --gt-kok ~/veri/dut_takip/gt --adim 10
+```
+
+## Sonuç (ilk eğitim, 16 Aralık 2026)
+
+| Model | Giriş | Epoch | Veri | Derlenmiş 8-bit model, DUT val (300 kare) AP50 | AP50:95 | TIDL alt grafik |
+|---|---|---|---|---|---|---|
+| yolox_tiny_lite | 640×640 | 50 | DUT train 5.200 | %95,5 | %58,8 | 1 (ağın tamamı C7x'te) |
+
+Test setinde (eğitimde hiç kullanılmamış 500 görüntü) ölçüm kartta `src/degerlendir.py` ile yapılır.
