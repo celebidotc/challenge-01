@@ -12,7 +12,8 @@ Senaryo (mikrofondan veri geliyormuş gibi):
     3. -90x,0y'den ses geldi: oraya hızlı ama yumuşak (ivmelenip yavaşlayarak) döner.
     4. Daire çizen drone: elips yay üzerinde
          -90,0 -> 0,+45 -> +90,0 -> 0,-45 -> -90,0
-    5. PWM'ler kapatılır.
+    5. Yavaşça 0,0'a dönülür (park): sonraki açılışta servo ortaya fırlamaz.
+    6. PWM'ler kapatılır.
 
 Final davranış: ses ya da görüntü yokken ``tarama_dongusu`` taramayı origin'e dönüp
 sürekli tekrarlar; bir tespit olunca döngü kesilir. Bu senaryoda yalnızca bir tur atılır.
@@ -50,6 +51,7 @@ SES_HIZ_DPS = 40.0        # sese dönüş ortalama hızı (90 derece ~2.3 s); te
 SES_MIN_SURE_S = 0.4
 DAIRE_SURE_S = 16.0       # dairesel drone turu
 BEKLE_S = 0.5             # aşamalar arası duraklama
+PARK_SURE_S = 3.0         # bitişte origin'e yavaş dönüş
 
 
 def _yumusak(u: float) -> float:
@@ -191,9 +193,14 @@ def senaryo(gimbal: Gimbal, gercek_zaman: bool = True, yazdir: bool = True) -> N
         baslik("4) Daire çizen drone: -90,0 > 0,+45 > +90,0 > 0,-45 > -90,0 (elips yay)")
         oynat(gimbal, daire_yolu(), **kw)
         bekle(BEKLE_S)
+
+        # PWM kapanınca servo bulunduğu yerde kalır; bir sonraki açılışta 1500'e tam hızla
+        # fırlamasın diye her zaman yavaşça origin'de park edilir.
+        baslik("5) Park: yavaşça 0,0'a dönüş")
+        oynat(gimbal, yumusak_git(gimbal.konum, ORIGIN, PARK_SURE_S), **kw)
     finally:
         gimbal.kapat()
-        baslik("5) PWM'ler kapatıldı")
+        baslik("6) PWM'ler kapatıldı")
 
 
 def main(argv=None) -> int:

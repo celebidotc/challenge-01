@@ -370,8 +370,8 @@ def test_senaryo_sinirlarda_kalir_ve_yumusak():
     assert min(pan) >= 600 and max(pan) <= 2200
     assert min(tilt) >= 1075 - 1e-6 and max(tilt) <= 1850 + 1e-6  # her adımda
     assert pan[0] == 1500 and tilt[0] == 1500  # origin'de başlar
-    assert g.konum == pytest.approx((-90.0, 0.0), abs=1e-9)  # dairenin başlangıcında biter
-    assert pan[-1] == pytest.approx(2200) and tilt[-1] == pytest.approx(1500)
+    assert g.konum == pytest.approx((0.0, 0.0), abs=1e-9)  # origin'de park eder
+    assert pan[-1] == pytest.approx(1500) and tilt[-1] == pytest.approx(1500)
     # ardışık iki komut (20 ms) arasında hiçbir servo hız sınırından fazla değişmez
     for d in (pan, tilt):
         assert max(abs(b - a) for a, b in zip(d, d[1:])) <= servo_pwm.MAKS_ADIM_US + 1e-9
