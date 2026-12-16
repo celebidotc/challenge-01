@@ -279,9 +279,10 @@ def test_tilt_pin32_kalibre_sinira_kirpar(tmp_path):
     s = servo_pwm.SysfsServo(servo_pwm.TILT_PIN, sysfs_kok=kok)
     assert s.yol.endswith(os.path.join("pwmchip0", "pwm0"))  # ECAP0
     oku = lambda: int(open(os.path.join(s.yol, "duty_cycle")).read())  # noqa: E731
+    assert servo_pwm.TILT_YUKARI_US == pytest.approx(1075.0)
     assert servo_pwm.TILT_ASAGI_US == pytest.approx(1850.0)
     assert s.darbe_yaz_us(2000) == pytest.approx(1850.0) and oku() == 1_850_000
-    assert s.darbe_yaz_us(700) == pytest.approx(1000.0) and oku() == 1_000_000
+    assert s.darbe_yaz_us(1000) == pytest.approx(1075.0) and oku() == 1_075_000
     s.darbe_yaz_us(1500)
     assert oku() == 1_500_000
     s.aci_yaz(180)  # açı yolu da kırpılır
@@ -297,8 +298,8 @@ def test_servo_deneme_sirasi():
     servo_deneme.calistir(kuru, uyku=lambda s: None, yazdir=False)
     d = kuru.darbeler
     assert len(d) == 1 + 3 * servo_deneme.ADIM_SAYISI
-    assert d[0] == 1500 and d[50] == 1000 and d[100] == pytest.approx(1850) and d[-1] == 1500
-    assert min(d) == 1000 and max(d) == pytest.approx(1850)
+    assert d[0] == 1500 and d[50] == pytest.approx(1075) and d[100] == pytest.approx(1850) and d[-1] == 1500
+    assert min(d) == pytest.approx(1075) and max(d) == pytest.approx(1850)
 
 
 # ---------------------------------------------------------------------------

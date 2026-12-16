@@ -6,14 +6,12 @@ TILT eksenidir: yukarı / aşağı bakar. Pan (sağ / sol) servosu pin 33'tedir.
 
 Hareket sırası (20 ms periyot):
     1. PWM'i 1500 us (orta) ile aç
-    2. Ortadan yukarıya, 1000 us      (50 küçük adım, 1.5 s)
+    2. Ortadan yukarıya, 1075 us      (50 küçük adım, 1.5 s)
     3. Yukarıdan aşağıya, 1850 us     (50 küçük adım, 3.0 s: tam tarama)
     4. Aşağıdan ortaya, 1500 us       (50 küçük adım, 1.5 s)
     5. PWM'i kapat (servo serbest kalır)
 
-Aşağı sınırı 2000 us değil 1850 us: servo mekanik olarak sonuna kadar inemediği için aşağı
-yol %30 kısaltıldı (1500 + 500 * 0.7). Sınırlar ``servo_pwm.py``'deki sabitlerdir ve
-sürücü tilt komutlarını bu aralığa zaten kırpar.
+Sınırlar ``servo_pwm.py``'deki TILT_* sabitlerinden gelir (projenin nihai tilt sınırları).
 
 ``pwmchipN`` numarası sabit yazılmaz, denetleyici adresinden bulunur.
 

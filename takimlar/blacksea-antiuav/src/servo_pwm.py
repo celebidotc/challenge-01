@@ -9,11 +9,7 @@ Kartta denendiğinde pwmchip0 = ECAP0 (pin 32), pwmchip4 = EPWM1 (pin 33) çıkt
 ``pwmchipN`` numarası açılışta değişebildiği için hiçbir yerde sabit yazılmaz, her zaman
 denetleyici adresinden bulunur (``pwmchip_bul``).
 
-Tilt kalibrasyonu (kartta denendi, 20 ms periyot):
-    1000 us = tam yukarı (mekanik olarak sonuna kadar gidebiliyor)
-    1500 us = orta
-    1850 us = aşağı sınırı. Servo 2000 us'ye mekanik olarak ulaşamıyor; aşağı yol
-              %30 kısaltıldı: 1500 + 500 * 0.7 = 1850 us.
+Tilt sınırları (1075 / 1500 / 1850 us) aşağıdaki TILT_* sabitlerindedir.
 Tilt servosuna giden her komut bu aralığa kırpılır.
 sysfs'e yazmak root ister: betiği ``sudo`` ile çalıştırın.
 """
@@ -35,11 +31,16 @@ PIN_PWM: Dict[int, tuple] = {
 
 SERVO_PERIYOT_NS = 20_000_000  # 50 Hz
 
-# Tilt darbe sınırları (us). Küçük darbe = yukarı, büyük darbe = aşağı.
-TILT_YUKARI_US = 1000.0
+# PROJENİN NİHAİ TİLT SINIRLARI (kartta denendi, 20 ms periyot). Final sürümde de tilt
+# bu aralığın dışına çıkmaz; ayar gerekirse yalnızca bu iki kısaltma oranı değiştirilir.
+# Küçük darbe = yukarı, büyük darbe = aşağı. Servonun tam yolu 1000-2000 us.
+#   Yukarı: %15 kısa -> 1500 - 500 * 0.85 = 1075 us
+#   Aşağı : %30 kısa -> 1500 + 500 * 0.70 = 1850 us (servo 2000'e mekanik olarak inemiyor)
 TILT_MERKEZ_US = 1500.0
-TILT_ASAGI_KISALTMA = 0.30  # aşağı yol %30 kısa: servo sonuna kadar inemiyor
-TILT_ASAGI_US = TILT_MERKEZ_US + 500.0 * (1.0 - TILT_ASAGI_KISALTMA)  # 1850 us
+TILT_YUKARI_KISALTMA = 0.15
+TILT_ASAGI_KISALTMA = 0.30
+TILT_YUKARI_US = TILT_MERKEZ_US - 500.0 * (1.0 - TILT_YUKARI_KISALTMA)  # 1075 us
+TILT_ASAGI_US = TILT_MERKEZ_US + 500.0 * (1.0 - TILT_ASAGI_KISALTMA)    # 1850 us
 
 # Pin --> (en küçük, en büyük) izin verilen darbe, us. Listede olmayan pin kırpılmaz.
 PIN_DARBE_SINIRI: Dict[int, Tuple[float, float]] = {
@@ -68,7 +69,7 @@ class SysfsServo:
     def __init__(self, pin: int = PAN_PIN, sysfs_kok: str = "/sys/class/pwm",
                  min_darbe_us: float = 500.0, maks_darbe_us: float = 2500.0,
                  bekleme_s: float = 0.1, darbe_siniri: Optional[Tuple[float, float]] = None):
-        """``darbe_siniri`` verilmezse pinin kalibre sınırı (tilt için 1000-1850 us) kullanılır."""
+        """``darbe_siniri`` verilmezse pinin kalibre sınırı (tilt için TILT_YUKARI_US-TILT_ASAGI_US) kullanılır."""
         if pin not in PIN_PWM:
             raise ValueError(f"desteklenen pinler: {sorted(PIN_PWM)}")
         adres, kanal = PIN_PWM[pin]
@@ -98,7 +99,7 @@ class SysfsServo:
         return self.min_darbe_us + aci / 180.0 * (self.maks_darbe_us - self.min_darbe_us)
 
     def kirp_us(self, us: float) -> float:
-        """Darbeyi pinin mekanik sınırına kırpar (tilt: 1000-1850 us)."""
+        """Darbeyi pinin mekanik sınırına kırpar (tilt: TILT_YUKARI_US-TILT_ASAGI_US)."""
         if self.darbe_siniri is None:
             return us
         alt, ust = self.darbe_siniri

@@ -99,7 +99,7 @@ def arguman_ayristir(argv=None) -> argparse.Namespace:
     p.add_argument("--pan-pin", type=int, default=PAN_PIN, help="Pan (sağ/sol) servosu pini")
     p.add_argument("--tilt-pin", type=int,
                    help="Tilt servosu pini (takılıysa 32); verilmezse tilt sürülmez. "
-                        "Tilt darbesi 1000-1850 us'ye kırpılır")
+                        "Tilt darbesi 1075-1850 us'ye kırpılır")
     p.add_argument("--tilt-aci", type=float, default=90.0, help="Tilt servosunun sabit açısı")
     p.add_argument("--mod", choices=("mutlak", "goreli"), default="mutlak",
                    help="mutlak: mikrofonlar sabit; goreli: mikrofonlar kamerayla döner")
