@@ -45,10 +45,10 @@ ORIGIN: Nokta = (0.0, 0.0)
 # Ses/görüntü yokken tarama sırası (origin'den başlar, origin'e döner).
 TARAMA_NOKTALARI: List[Nokta] = [(90.0, -45.0), (-90.0, -45.0), (-90.0, 45.0),
                                  (90.0, 45.0), ORIGIN]
-TARAMA_HIZ_DPS = 60.0     # tarama ortalama hızı, derece/s (bir tur ~12 s)
-SES_HIZ_DPS = 80.0        # sese dönüş ortalama hızı (90 derece ~1.1 s); tepe ~1.6 katı
+TARAMA_HIZ_DPS = 30.0     # tarama ortalama hızı, derece/s (bir tur ~22 s; gözle izlenebilir)
+SES_HIZ_DPS = 40.0        # sese dönüş ortalama hızı (90 derece ~2.3 s); tepe ~1.6 katı
 SES_MIN_SURE_S = 0.4
-DAIRE_SURE_S = 8.0        # dairesel drone turu
+DAIRE_SURE_S = 16.0       # dairesel drone turu
 BEKLE_S = 0.5             # aşamalar arası duraklama
 
 

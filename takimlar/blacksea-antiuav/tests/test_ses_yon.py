@@ -403,7 +403,7 @@ def test_tarama_turu_kose_noktalari():
         assert any(n == pytest.approx(kose) for n in yol)
     assert yol[-1] == pytest.approx(gs.ORIGIN)
     toplam = len(yol) * gs.DT
-    assert 8.0 < toplam < 16.0  # ne çok yavaş ne çok hızlı
+    assert 16.0 < toplam < 30.0  # gözle izlenebilir, ama çok yavaş değil
 
 
 def test_daire_yolu_elips_uzerinde():
