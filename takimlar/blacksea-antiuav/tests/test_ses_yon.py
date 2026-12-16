@@ -348,9 +348,9 @@ import gimbal_senaryo as gs  # noqa: E402
 
 def test_xy_darbe_eslemesi_ve_kirpma():
     assert servo_pwm.x_den_pan_us(0) == 1500
-    assert servo_pwm.x_den_pan_us(90) == 1700 and servo_pwm.x_den_pan_us(-90) == 1300
-    assert servo_pwm.x_den_pan_us(200) == 1700  # kırpılır
-    assert servo_pwm.x_den_pan_us(90, yon=-1) == 1300
+    assert servo_pwm.x_den_pan_us(90) == 2200 and servo_pwm.x_den_pan_us(-90) == 600
+    assert servo_pwm.x_den_pan_us(200) == 2200  # kırpılır
+    assert servo_pwm.x_den_pan_us(90, yon=-1) == 600
     assert servo_pwm.y_den_tilt_us(0) == 1500
     assert servo_pwm.y_den_tilt_us(45) == pytest.approx(1075)   # yukarı
     assert servo_pwm.y_den_tilt_us(-45) == pytest.approx(1850)  # aşağı
@@ -367,11 +367,11 @@ def test_senaryo_sinirlarda_kalir_ve_yumusak():
     g = _kosu()
     pan, tilt = g.pan.komutlar, g.tilt.komutlar
     assert len(pan) == len(tilt) > 100
-    assert min(pan) >= 1300 and max(pan) <= 1700
+    assert min(pan) >= 600 and max(pan) <= 2200
     assert min(tilt) >= 1075 - 1e-6 and max(tilt) <= 1850 + 1e-6  # her adımda
     assert pan[0] == 1500 and tilt[0] == 1500  # origin'de başlar
     assert g.konum == pytest.approx((-90.0, 0.0), abs=1e-9)  # dairenin başlangıcında biter
-    assert pan[-1] == pytest.approx(1300) and tilt[-1] == pytest.approx(1500)
+    assert pan[-1] == pytest.approx(600) and tilt[-1] == pytest.approx(1500)
     # ardışık iki komut (20 ms) arasında hiçbir servo hız sınırından fazla değişmez
     for d in (pan, tilt):
         assert max(abs(b - a) for a, b in zip(d, d[1:])) <= servo_pwm.MAKS_ADIM_US + 1e-9

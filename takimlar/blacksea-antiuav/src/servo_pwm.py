@@ -43,12 +43,14 @@ TILT_ASAGI_KISALTMA = 0.30
 TILT_YUKARI_US = TILT_MERKEZ_US - 500.0 * (1.0 - TILT_YUKARI_KISALTMA)  # 1075 us
 TILT_ASAGI_US = TILT_MERKEZ_US + 500.0 * (1.0 - TILT_ASAGI_KISALTMA)    # 1850 us
 
-# Pan darbe sınırları (us). HENÜZ KALİBRE EDİLMEDİ: güvenli başlangıç 1300-1700 us
-# (1000-2000 servoyu uçlarda zorlayabiliyor). Kartta denendikçe bu iki değer genişletilir.
-# PAN_YON: +1 ise +x (sağ) büyük darbe.
-PAN_SOL_US = 1300.0
+# Pan darbe sınırları (us), kartta denendi (16.12.2026):
+#   1500 us = tam orta (gözle doğrulandı)
+#   Sol (küçük darbe): 600 us'ye kadar zorlanma yok
+#   Sağ (büyük darbe): 2400 us'de ~1 s vızıldama (mekanik sona dayandı); 2200 us sorunsuz
+# PAN_YON: +1 = büyük darbe sağa (+x).
+PAN_SOL_US = 600.0
 PAN_MERKEZ_US = 1500.0
-PAN_SAG_US = 1700.0
+PAN_SAG_US = 2200.0
 
 # Hız sınırı: bir komut aralığında (20 ms) bir servonun darbesi en fazla bu kadar değişir.
 # 25 us / 20 ms = 1250 us/s; tilt için ~145 derece/s. Ani sıçramaları servoya iletmez.
