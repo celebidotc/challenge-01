@@ -1,0 +1,29 @@
+# Deneme (smoke test): 1 epoch, kucuk alt kume. Amac: egitim + ONNX + AM67A derleme hattinin
+# bastan sona calistigini gormek. Dogruluk beklenmez.
+# Calistirma (WSL, ti-env acik):
+#   cd ~/edgeai-tensorlab/edgeai-modelmaker && ./run_modelmaker.sh AM67A ~/drone/config_drone_deneme.yaml
+common:
+    target_module: 'vision'
+    task_type: 'detection'
+    target_device: 'AM67A'
+    run_name: 'deneme/{model_name}'
+
+dataset:
+    enable: True
+    dataset_name: dut_drone_deneme
+    # egitim ve dogrulama bolumleri dogrudan veriliyor; DUT test bolumu egitimde HIC kullanilmaz
+    input_data_path: ['/home/omer/veri/dut/train/img', '/home/omer/veri/dut/val/img']
+    input_annotation_path: ['/home/omer/veri/dut/coco/train.json', '/home/omer/veri/dut/coco/val.json']
+    max_num_files: [200, 100]
+
+training:
+    enable: True
+    model_name: 'yolox_nano_lite'
+    training_epochs: 1
+    batch_size: 8
+    num_gpus: 1
+
+compilation:
+    enable: True
+    calibration_frames: 4
+    calibration_iterations: 4
