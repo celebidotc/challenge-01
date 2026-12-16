@@ -45,17 +45,17 @@ TILT_ASAGI_US = TILT_MERKEZ_US + 500.0 * (1.0 - TILT_ASAGI_KISALTMA)    # 1850 u
 
 # Pan darbe sınırları (us), kartta denendi (16.12.2026):
 #   1500 us = tam orta (gözle doğrulandı)
-#   Sol (küçük darbe): 600 us'ye kadar zorlanma yok
-#   Sağ (büyük darbe): 2400 us'de ~1 s vızıldama (mekanik sona dayandı); 2200 us sorunsuz
-# PAN_YON: +1 = büyük darbe sağa (+x).
-PAN_SOL_US = 600.0
+#   Küçük darbe = SAĞ: 600 us'ye kadar zorlanma yok
+#   Büyük darbe = SOL: 2400 us'de ~1 s vızıldama (mekanik sona dayandı); 2200 us sorunsuz
+# PAN_YON = -1: +x (sağ) küçük darbe (kartta doğrulandı: +90 komutu büyük darbeyle sola dönüyordu).
+PAN_MIN_US = 600.0
 PAN_MERKEZ_US = 1500.0
-PAN_SAG_US = 2200.0
+PAN_MAKS_US = 2200.0
 
 # Hız sınırı: bir komut aralığında (20 ms) bir servonun darbesi en fazla bu kadar değişir.
 # 25 us / 20 ms = 1250 us/s; tilt için ~145 derece/s. Ani sıçramaları servoya iletmez.
 MAKS_ADIM_US = 25.0
-PAN_YON = +1
+PAN_YON = -1
 
 # Gimbal koordinatları (derece): x = pan, -90 (sol) .. +90 (sağ), servonun 0-180'i;
 # y = tilt, -45 (aşağı) .. +45 (yukarı), servonun 0-90'ı. 0,0 = orta (1500 us, 1500 us).
@@ -67,8 +67,8 @@ def x_den_pan_us(x: float, yon: int = PAN_YON) -> float:
     """Pan açısı x (-90..+90) --> darbe (us); aralık dışı kırpılır."""
     x = max(-X_SINIR, min(X_SINIR, x)) * yon
     if x >= 0:
-        return PAN_MERKEZ_US + x / X_SINIR * (PAN_SAG_US - PAN_MERKEZ_US)
-    return PAN_MERKEZ_US + x / X_SINIR * (PAN_MERKEZ_US - PAN_SOL_US)
+        return PAN_MERKEZ_US + x / X_SINIR * (PAN_MAKS_US - PAN_MERKEZ_US)
+    return PAN_MERKEZ_US + x / X_SINIR * (PAN_MERKEZ_US - PAN_MIN_US)
 
 
 def y_den_tilt_us(y: float) -> float:

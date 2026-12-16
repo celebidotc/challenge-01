@@ -33,7 +33,7 @@ from typing import Callable, List, Optional, Sequence, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from servo_pwm import (MAKS_ADIM_US, PAN_PIN, PAN_SAG_US, PAN_SOL_US, PAN_YON,  # noqa: E402
+from servo_pwm import (MAKS_ADIM_US, PAN_MAKS_US, PAN_MIN_US, PAN_PIN, PAN_YON,  # noqa: E402
                        TILT_PIN, X_SINIR, Y_SINIR, SahteServo, SysfsServo,
                        x_den_pan_us, y_den_tilt_us)
 
@@ -205,7 +205,7 @@ def main(argv=None) -> int:
     if args.kuru:
         g = Gimbal(SahteServo("pan"), SahteServo("tilt"), pan_yon=yon)
     else:
-        pan = SysfsServo(PAN_PIN, darbe_siniri=(PAN_SOL_US, PAN_SAG_US))
+        pan = SysfsServo(PAN_PIN, darbe_siniri=(PAN_MIN_US, PAN_MAKS_US))
         tilt = SysfsServo(TILT_PIN)  # 1075-1850 us'ye kırpılır
         print(f"Pan: pin {PAN_PIN}, {pan.yol}   Tilt: pin {TILT_PIN}, {tilt.yol}")
         g = Gimbal(pan, tilt, pan_yon=yon)
