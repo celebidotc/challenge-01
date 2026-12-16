@@ -133,7 +133,7 @@ Aynı test ölçümünün kutu kutu tahminleriyle (`degerlendir.sh` → `tahminl
 Örnekler: [doğru tespitler](docs/analiz/ornek_dogru.jpg), [yanlış alarmlar](docs/analiz/ornek_yanlis_alarm.jpg), [kaçırılan dronelar](docs/analiz/ornek_kacirilan.jpg).
 
 Gözlemler:
-- Eşik 0,3 ile en iyi F1 eşiği (0,38) arasındaki fark çok küçük; sahada 0,3 kullanıyoruz çünkü kaçırılan drone, yanlış alarmdan daha pahalı (yanlış alarmı ses ve takip doğrulaması eliyor).
+- Eşik 0,3 ile en iyi F1 eşiği (0,38) arasındaki fark çok küçük; sahada 0,3 kullanıyoruz çünkü kaçırılan drone, yanlış alarmdan daha pahalı (yanlış alarmları sistemde ses yönü ve kareler arası takip doğrulaması eleyecek).
 - En yüksek skorlu "yanlış alarmların" çoğu gerçekte drone'un üzerinde ama IoU 0,5'in altında kalan kutular (çok parçalı ya da yük taşıyan drone'larda kutu sınırı farkı). Gerçek arka plan hataları kuş, paraşüt gibi havadaki nesneler.
 - En zor grup 8-16 piksellik uzak dronelar (recall 0,82); test setindeki dronelerin üçte biri bu grupta.
 - Eğitim eğrisinde doğrulama mAP'i 50. epoch'ta hâlâ yükseliyordu (DUT val, PC'de kayan noktalı modelle mmdet değerlendirmesi: mAP@0.5 0,881). Bu yüzden ikinci eğitimde ek veri kullanıyoruz.
