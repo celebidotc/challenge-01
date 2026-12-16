@@ -101,7 +101,8 @@ def esik_tablosu(tahminler, n_gt, esikler):
         tp = sum(d["tp"] and d["skor"] >= e for d in tahminler)
         fp = sum((not d["tp"]) and d["skor"] >= e for d in tahminler)
         fn = n_gt - tp
-        p = tp / max(tp + fp, 1); r = tp / max(n_gt, 1); f1 = 2 * p * r / max(p + r, 1e-9)
+        p = tp / (tp + fp) if tp + fp else float("nan"); r = tp / max(n_gt, 1)
+        f1 = 2 * p * r / max(p + r, 1e-9) if tp + fp else 0.0
         satirlar.append(dict(esik=float(e), tp=tp, fp=fp, fn=fn, precision=p, recall=r, f1=f1))
     return satirlar
 
@@ -307,6 +308,12 @@ def main():
     egitim = ciz_egitim(a.egitim, a.cikti) if a.egitim else None
 
     e = a.calisma_esigi
+    # Yanlış alarmların türü: drone'un yanına ama yeterince örtüşmeyen kutu (yer hatası, IoU 0,1-0,5),
+    # aynı drone'a ikinci kutu (tekrar) ya da droneun olmadığı yerde kutu (arka plan).
+    fp_e = [d for d in tahminler if not d["tp"] and d["skor"] >= e]
+    fp_tur = dict(yer_hatasi=sum(0.1 <= d["iou"] < 0.5 for d in fp_e),
+                  tekrar=sum(d["iou"] >= 0.5 for d in fp_e),
+                  arka_plan=sum(d["iou"] < 0.1 for d in fp_e))
     dogru = sorted([d for d in tahminler if d["tp"] and d["skor"] >= e], key=lambda d: d["skor"])
     yanlis = sorted([d for d in tahminler if not d["tp"] and d["skor"] >= e], key=lambda d: -d["skor"])
     kacan = sorted([g for g in gt_bilgi if g["skor"] < e], key=lambda g: g["kenar_640"])
@@ -319,7 +326,7 @@ def main():
                  (0, 110, 230), "Kacirilan dronelar (en kucukler)", "ornek_kacirilan.jpg", a.cikti)
 
     ozet = dict(goruntu=len(kayitlar), gercek_drone=n_gt, tahmin=len(tahminler), ap50=ap50,
-                calisma_noktasi=calisma, en_iyi_f1=en_iyi, ortalama_iou_tp=ort_iou, boyut=boyut, egitim=egitim)
+                calisma_noktasi=calisma, yanlis_alarm_turu=fp_tur, en_iyi_f1=en_iyi, ortalama_iou_tp=ort_iou, boyut=boyut, egitim=egitim)
     with open(os.path.join(a.cikti, "ozet.json"), "w") as f:
         json.dump(ozet, f, indent=2, ensure_ascii=False, default=lambda o: o.item() if hasattr(o, "item") else str(o))
     md = [f"# Drone dedektörü analizi\n",
@@ -328,6 +335,7 @@ def main():
           f"| AP@0.5 (PR eğrisinin altı) | {ap50:.3f} |",
           f"| Çalışma eşiği {e:.2f}: precision / recall / F1 | {calisma['precision']:.3f} / {calisma['recall']:.3f} / {calisma['f1']:.3f} |",
           f"| TP / FP / FN (eşik {e:.2f}) | {calisma['tp']} / {calisma['fp']} / {calisma['fn']} |",
+          f"| Yanlış alarmların türü: yer hatası (IoU 0,1-0,5) / tekrar / arka plan | {fp_tur['yer_hatasi']} / {fp_tur['tekrar']} / {fp_tur['arka_plan']} |",
           f"| En iyi F1 (eşik {en_iyi['esik']:.2f}) | {en_iyi['f1']:.3f} |",
           f"| Doğru tespitlerde ortalama IoU | {ort_iou:.3f} |" if ort_iou else "",
           "", "Drone boyutuna göre recall (640×640 girişte kutunun uzun kenarı):", "",
