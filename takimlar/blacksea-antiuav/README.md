@@ -70,7 +70,7 @@ Sistemde kendi eğittiğimiz iki model hızlandırıcıda çalışır.
 
 - **Mimari:** YOLOX-tiny-lite (TI edgeai-mmdetection), 640×640 giriş. "lite" sürüm, hızlandırıcıda desteklenmeyen aktivasyonları ReLU ile değiştirir; böylece ağın tamamı C7x'te çalışır (271/271 düğüm, tek TIDL alt grafiği). 640 giriş seçildi çünkü eğitim verisinde drone'lar çok küçük: 416 girişte kutuların ~%37'si 8 pikselden küçük kalıyor.
 - **Model biçimi:** ONNX, TIDL ile AM67A (C7x) için derlenmiş.
-- **Model dosyaları:** `model/drone_dedektor/` (ModelMaker paketi: `model/model.onnx`, `artifacts/` TIDL derlemesi, `param.yaml`). (yapılacak: repoya eklenecek)
+- **Model dosyaları:** [`model/drone_dedektor/`](model/drone_dedektor/) (ModelMaker paketi: `model/model.onnx`, `artifacts/` TIDL derlemesi, `param.yaml`; ayrıntı ve SHA256: [`model/README.md`](model/README.md)).
 - **Görev türü:** Nesne tespiti.
 - **Başarım metriği ve gerekçesi:** **mAP@0.5.** Takip için drone'un kadrajda doğru yerde bulunması gerekir; kutunun kabaca doğru olması (IoU ≥ 0,5) servoyu doğru yöne çevirmeye yeter. Ek metrikler: precision, recall, FPS, ortalama ve p95 gecikme.
 - **Eğitim verisi:** [DUT Anti-UAV tespit seti](https://github.com/wangdongdut/DUT-Anti-UAV) (Apache-2.0): eğitim bölümü 5.200 RGB görüntü (1920×1080 ağırlıklı), tek sınıf (UAV → `drone`), Pascal VOC XML kutular; COCO JSON'a `training/gorsel/dut_voc2coco.py` ile çevrildi. Doğrulama: aynı setin val bölümü (2.600 görüntü). (yapılacak: DUT takip setinden seyrek kareler ek eğitim verisi olarak denenecek.)

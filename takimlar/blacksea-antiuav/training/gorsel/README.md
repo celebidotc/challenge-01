@@ -46,3 +46,12 @@ python3 video_kare_cikar.py kare_dizisi ~/veri/dut_takip/img ~/veri/dut_takip_ka
 | yolox_tiny_lite | 640×640 | 50 | DUT train 5.200 | %95,5 | %58,8 | 1 (ağın tamamı C7x'te) |
 
 Test setinde (eğitimde hiç kullanılmamış 500 görüntü) ölçüm kartta `src/degerlendir.py` ile yapılır.
+
+### Bilinen sorun: derleme ön işleme boyutu
+
+ModelMaker, config'teki `training.input_resize: 640` değerini model tanımındaki şablon değeriyle (yolox_tiny_lite için 416) eziyor; ilk derlemede kalibrasyon görüntüleri 416'ya küçültüldü (ağ girişi yine 640, `TIDL_RT_ONNX_VARDIM=1` sayesinde çalıştı). Kartta model 640 girişle çalıştırılıyor ve test sonuçları bu haliyle ölçüldü. Sonraki derlemede kalibrasyonu da 640 ile yapmak için:
+
+```bash
+sed -i "/'yolox_tiny_lite': dict(/,/input_cropsize/ s/input_resize=416/input_resize=640/; /'yolox_tiny_lite': dict(/,/input_cropsize/ s/input_cropsize=416/input_cropsize=640/" \
+    ~/edgeai-tensorlab/edgeai-modelmaker/edgeai_modelmaker/ai_modules/vision/training/edgeai_mmdetection/detection.py
+```
