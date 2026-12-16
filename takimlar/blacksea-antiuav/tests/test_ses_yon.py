@@ -348,9 +348,9 @@ import gimbal_senaryo as gs  # noqa: E402
 
 def test_xy_darbe_eslemesi_ve_kirpma():
     assert servo_pwm.x_den_pan_us(0) == 1500
-    assert servo_pwm.x_den_pan_us(90) == 2000 and servo_pwm.x_den_pan_us(-90) == 1000
-    assert servo_pwm.x_den_pan_us(200) == 2000  # kırpılır
-    assert servo_pwm.x_den_pan_us(90, yon=-1) == 1000
+    assert servo_pwm.x_den_pan_us(90) == 1700 and servo_pwm.x_den_pan_us(-90) == 1300
+    assert servo_pwm.x_den_pan_us(200) == 1700  # kırpılır
+    assert servo_pwm.x_den_pan_us(90, yon=-1) == 1300
     assert servo_pwm.y_den_tilt_us(0) == 1500
     assert servo_pwm.y_den_tilt_us(45) == pytest.approx(1075)   # yukarı
     assert servo_pwm.y_den_tilt_us(-45) == pytest.approx(1850)  # aşağı
@@ -367,13 +367,34 @@ def test_senaryo_sinirlarda_kalir_ve_yumusak():
     g = _kosu()
     pan, tilt = g.pan.komutlar, g.tilt.komutlar
     assert len(pan) == len(tilt) > 100
-    assert min(pan) >= 1000 and max(pan) <= 2000
-    assert min(tilt) >= 1075 - 1e-6 and max(tilt) <= 1850 + 1e-6
+    assert min(pan) >= 1300 and max(pan) <= 1700
+    assert min(tilt) >= 1075 - 1e-6 and max(tilt) <= 1850 + 1e-6  # her adımda
     assert pan[0] == 1500 and tilt[0] == 1500  # origin'de başlar
     assert g.konum == pytest.approx((-90.0, 0.0), abs=1e-9)  # dairenin başlangıcında biter
-    # bir komut aralığında (20 ms) hiçbir eksen 6 dereceden fazla sıçramaz
-    x = [(p - 1500) / 500 * 90 for p in pan]
-    assert max(abs(b - a) for a, b in zip(x, x[1:])) < 6.0
+    assert pan[-1] == pytest.approx(1300) and tilt[-1] == pytest.approx(1500)
+    # ardışık iki komut (20 ms) arasında hiçbir servo hız sınırından fazla değişmez
+    for d in (pan, tilt):
+        assert max(abs(b - a) for a, b in zip(d, d[1:])) <= servo_pwm.MAKS_ADIM_US + 1e-9
+
+
+def test_daire_sirasinda_tilt_sicramaz():
+    g = gs.Gimbal(servo_pwm.SahteServo("pan"), servo_pwm.SahteServo("tilt"))
+    g.git((-90, 0))
+    gs.oynat(g, gs.daire_yolu(), gercek_zaman=False)
+    t = g.tilt.komutlar
+    adimlar = [abs(b - a) for a, b in zip(t, t[1:])]
+    assert max(adimlar) < 15  # daire yolunun kendisi zaten yumuşak, sınıra hiç dayanmaz
+    assert min(t) == pytest.approx(1075, abs=1) and max(t) == pytest.approx(1850, abs=1)
+
+
+def test_hiz_siniri_ani_komutu_boler():
+    g = gs.Gimbal(servo_pwm.SahteServo("pan"), servo_pwm.SahteServo("tilt"))
+    g.git((0, 0))
+    for _ in range(40):
+        g.git((0, 45))  # tek seferde en üste: 425 us'lik sıçrama
+    t = g.tilt.komutlar
+    assert t[1] == pytest.approx(1500 - servo_pwm.MAKS_ADIM_US)
+    assert t[-1] == pytest.approx(1075)
 
 
 def test_tarama_turu_kose_noktalari():

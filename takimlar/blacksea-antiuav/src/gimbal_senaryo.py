@@ -33,7 +33,7 @@ from typing import Callable, List, Optional, Sequence, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from servo_pwm import (PAN_PIN, PAN_SAG_US, PAN_SOL_US, PAN_YON,  # noqa: E402
+from servo_pwm import (MAKS_ADIM_US, PAN_PIN, PAN_SAG_US, PAN_SOL_US, PAN_YON,  # noqa: E402
                        TILT_PIN, X_SINIR, Y_SINIR, SahteServo, SysfsServo,
                        x_den_pan_us, y_den_tilt_us)
 
@@ -98,18 +98,33 @@ def daire_yolu(sure_s: float = DAIRE_SURE_S) -> List[Nokta]:
 
 
 class Gimbal:
-    """Pan ve tilt servolarını x/y (derece) ile sürer."""
+    """Pan ve tilt servolarını x/y (derece) ile sürer.
 
-    def __init__(self, pan, tilt, pan_yon: int = PAN_YON):
+    Her komutta: x/y sınırlara kırpılır, darbe sınırlara kırpılır ve bir öncekinden en fazla
+    ``maks_adim_us`` farklı olabilir (hız sınırı). İlk komut doğrudan yazılır.
+    """
+
+    def __init__(self, pan, tilt, pan_yon: int = PAN_YON, maks_adim_us: float = MAKS_ADIM_US):
         self.pan = pan
         self.tilt = tilt
         self.pan_yon = pan_yon
+        self.maks_adim_us = maks_adim_us
         self.konum: Nokta = ORIGIN
+        self._son: Optional[Tuple[float, float]] = None
+
+    def _sinirla(self, hedef: float, son: Optional[float]) -> float:
+        if son is None:
+            return hedef
+        return son + max(-self.maks_adim_us, min(self.maks_adim_us, hedef - son))
 
     def git(self, n: Nokta) -> Tuple[float, float]:
         self.konum = kirp(n)
-        p = self.pan.darbe_yaz_us(x_den_pan_us(self.konum[0], self.pan_yon))
-        t = self.tilt.darbe_yaz_us(y_den_tilt_us(self.konum[1]))
+        p_hedef = x_den_pan_us(self.konum[0], self.pan_yon)
+        t_hedef = y_den_tilt_us(self.konum[1])
+        p_son, t_son = self._son if self._son else (None, None)
+        p = self.pan.darbe_yaz_us(self._sinirla(p_hedef, p_son))
+        t = self.tilt.darbe_yaz_us(self._sinirla(t_hedef, t_son))
+        self._son = (p, t)
         return p, t
 
     def kapat(self) -> None:

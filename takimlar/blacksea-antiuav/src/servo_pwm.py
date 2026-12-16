@@ -23,7 +23,8 @@ from typing import Dict, Optional, Tuple
 TILT_PIN = 32  # ECAP0, 23100000.pwm
 PAN_PIN = 33   # EPWM1 kanal B, 23010000.pwm
 
-# HAT pin numarası --> (denetleyici adresi, kanal)
+# HAT pin numarası --> (denetleyici adresi, kanal). Kanal sürücüye göre sabittir:
+# EPWM1'de pin 33 B çıkışı = pwm1; ECAP0'ın tek kanalı = pwm0.
 PIN_PWM: Dict[int, tuple] = {
     PAN_PIN: ("23010000", 1),
     TILT_PIN: ("23100000", 0),
@@ -42,12 +43,16 @@ TILT_ASAGI_KISALTMA = 0.30
 TILT_YUKARI_US = TILT_MERKEZ_US - 500.0 * (1.0 - TILT_YUKARI_KISALTMA)  # 1075 us
 TILT_ASAGI_US = TILT_MERKEZ_US + 500.0 * (1.0 - TILT_ASAGI_KISALTMA)    # 1850 us
 
-# Pan darbe sınırları (us). Henüz kartta kalibre edilmedi: servo 0-180 derecesi güvenli
-# tarafta 1000-2000 us kabul edildi. Uçlarda mekanik sona dayanıyorsa ya da 180 dereceyi
-# tam dönmüyorsa yalnızca bu iki değeri değiştirin. PAN_YON: +1 ise +x (sağ) büyük darbe.
-PAN_SOL_US = 1000.0
+# Pan darbe sınırları (us). HENÜZ KALİBRE EDİLMEDİ: güvenli başlangıç 1300-1700 us
+# (1000-2000 servoyu uçlarda zorlayabiliyor). Kartta denendikçe bu iki değer genişletilir.
+# PAN_YON: +1 ise +x (sağ) büyük darbe.
+PAN_SOL_US = 1300.0
 PAN_MERKEZ_US = 1500.0
-PAN_SAG_US = 2000.0
+PAN_SAG_US = 1700.0
+
+# Hız sınırı: bir komut aralığında (20 ms) bir servonun darbesi en fazla bu kadar değişir.
+# 25 us / 20 ms = 1250 us/s; tilt için ~145 derece/s. Ani sıçramaları servoya iletmez.
+MAKS_ADIM_US = 25.0
 PAN_YON = +1
 
 # Gimbal koordinatları (derece): x = pan, -90 (sol) .. +90 (sağ), servonun 0-180'i;
