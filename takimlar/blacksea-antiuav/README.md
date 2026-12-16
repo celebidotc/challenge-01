@@ -26,20 +26,32 @@ Küçük drone'lar tesis, kamp alanı ya da etkinlik alanı gibi korunması gere
 
 - **T3 Gemstone O1 geliştirme kartı:** Kamera, iki yapay zekâ modeli, yön hesabı, takip ve PID.
 - **Kamera:** Raspberry Pi Camera Module v2 NoIR (Sony IMX219, 62° yatay görüş açısı), MIPI CSI ile karta bağlı. Pan-tilt düzeneğinin üstüne monte edilir.
-- **Mikrofonlar:** 2 adet INMP441 I2S MEMS mikrofon, aralarında 10–15 cm mesafe, aynı I2S hattında sol ve sağ kanal (stereo, ortak saat).
-- **Mikrofon arabirimi:** STM32 Nucleo-G4 kartı, yalnızca iki mikrofonun I2S sesini USB'ye aktaran bir ses arabirimi olarak kullanılır. Ayrıntısı aşağıda.
-- **Gimbal:** 2 adet MG90S servo (pan: alt, 180°; tilt: üst) ve SG90/MG90S uyumlu pan-tilt braketi. Servolar doğrudan T3-GEM-O1'in 5V güç hattından beslenir ve kartın PWM pinlerinden sürülür. Servo besleme hattında 470–1000 µF kondansatör.
+- **Mikrofonlar:** 2 adet INMP441 I2S MEMS mikrofon, aralarında 10–15 cm mesafe, aynı I2S hattında sol ve sağ kanal (stereo, ortak saat). Doğrudan T3-GEM-O1'in 40-pin başlığındaki McASP0 (I2S) girişine bağlıdır; ara kart yoktur.
+- **Gimbal:** 2 servo (pan: alt, tilt: üst) ve plastik pan-tilt braketi. Servolar T3-GEM-O1'in 5V hattından beslenir ve kartın PWM pinlerinden (pin 32 ve 33) sürülür. Servo besleme hattında 470–1000 µF kondansatör.
 
-### Mikrofonlar için neden STM32 kullanıldı
+### Mikrofonların bağlantısı (I2S)
 
-Bu ara kart bir tercih değil, mecburiyettir:
+Yön bulmak için iki mikrofonun aynı saatle örneklenmesi gerekir: sesin iki mikrofona varış farkı mikrosaniyeler mertebesindedir ve iki ayrı USB mikrofonun saatleri birbirinden bağımsız kayar. Bu yüzden iki INMP441, kartın McASP0 arabirimine ortak saat hattıyla bağlanır ve ALSA'da tek bir stereo ses kartı olarak görünür. Overlay kaynağı, kurulum betiği ve ayrıntılar: [`donanim/i2s-mikrofon/`](donanim/i2s-mikrofon/).
 
-- **Yön bulmak için iki mikrofonun aynı saatle örneklenmesi gerekir.** Sesin iki mikrofona ulaşma arasındaki fark mikrosaniyeler mertebesindedir. İki ayrı USB mikrofonun saatleri birbirinden bağımsız kaydığı için bu fark güvenilir ölçülemez; bu yüzden iki ayrı USB mikrofon kullanılamaz.
-- **Hazır USB mikrofon dizileri Türkiye'de bulunamadı.** İki kanalı aynı saatle veren ve Linux'ta sürücüsüz çalışan USB mikrofon dizileri (ör. ReSpeaker USB Mic Array) yurt içi satış sitelerinde bulunamadı. Bulunabilen ReSpeaker modelleri Raspberry Pi'ye özel sürücü isteyen I2S HAT'lerdi.
-- **I2S mikrofonları doğrudan T3-GEM-O1'e bağlamak doğrulanamadı.** Kullandığımız INMP441 mikrofonlar ortak saatli stereo kayıt için uygundur ama I2S arabirimiyle çalışır. T3-GEM-O1'in pin başlığında I2S (McASP) girişinin hazır ve belgelenmiş bir şekilde açılabildiğini doğrulayamadık. Teslim süresi içinde bu riski almamak için I2S sesi USB'ye aktaran bir ara kart kullandık.
-- **Elde bulunan kart kullanıldı.** STM32 Nucleo-G4'te I2S arabirimi ve USB sanal seri port (ST-LINK) hazır olduğu için ek bir parça almaya gerek kalmadı.
+| INMP441 pini | Mikrofon 1 (sol) | Mikrofon 2 (sağ) |
+|---|---|---|
+| VDD | pin 1 (3.3V) | pin 17 (3.3V) |
+| GND | GND | GND |
+| SCK | pin 12, ortak | pin 12, ortak |
+| WS | pin 35, ortak | pin 35, ortak |
+| SD | pin 38, ortak | pin 38, ortak |
+| L/R | GND | 3.3V |
 
-**STM32 hiçbir hesap yapmaz.** Yalnızca iki mikrofonun ham ses örneklerini okuyup değiştirmeden USB üzerinden T3-GEM-O1'e aktarır; işlevi bir USB ses kartınınkiyle aynıdır. Servoları sürmez, yapay zekâ modeli ya da sinyal işleme çalıştırmaz. Spektrogram, drone sesi modeli, GCC-PHAT yön hesabı, görüntü modeli, takip, PID ve servo kontrolü dahil tüm hesaplama T3-GEM-O1 üzerinde yapılır (şartname: çıkarım işlemlerinin tamamı yalnızca T3-GEM-O1 üzerinde yapılır). Jüri Heyeti'nin çalıştırdığı `degerlendir.sh` de STM32 olmadan, yalnızca `test-seti/` ile çalışır.
+```bash
+# Bir kez kurulum (kartta), ardından yeniden başlatma
+sudo bash takimlar/blacksea-antiuav/donanim/i2s-mikrofon/kurulum.sh && sudo reboot
+# Deneme kaydı: yalnızca 44100 Hz, S32_LE (24 bit veri 32 bit slotta sola dayalı); ilk ~1 s atlanır
+arecord -D hw:0,0 -c 2 -f S32_LE -r 44100 -d 5 deneme.wav
+```
+
+Overlay'i U-Boot açılışta `/boot/uEnv.txt`'den uygular. Geri dönüş: `sudo cp /boot/uEnv.txt.bak-i2s /boot/uEnv.txt`; kart açılmazsa U-Boot seri konsolunda `ums 0 mmc 0` ile eMMC'yi bilgisayara bağlayıp aynı kopyalama yapılır.
+
+Spektrogram, drone sesi modeli, GCC-PHAT yön hesabı, görüntü modeli, takip, PID ve servo kontrolü dahil tüm hesaplama T3-GEM-O1 üzerinde yapılır. Jüri Heyeti'nin çalıştırdığı `degerlendir.sh` mikrofon olmadan, yalnızca `test-seti/` ile çalışır.
 - **Hedef:** Gerçek bir drone (demo videosunda canlı uçuş).
 
 Düzenek fotoğrafı: (yapılacak: `docs/duzenek.jpg`)
@@ -53,7 +65,8 @@ Kurulum tamamlandıktan sonra uygulama internet bağlantısı olmadan çalışma
 ```bash
 # Kurulum (repo kök dizininden)
 pip install -r takimlar/blacksea-antiuav/requirements.txt
-# (yapılacak: model dosyası indirme / kurulum.sh adımları, STM32 ses aktarım yazılımının yüklenmesi)
+# (yapılacak: model dosyası indirme / kurulum.sh adımları)
+# Demo düzeneği için mikrofon kurulumu: donanim/i2s-mikrofon/kurulum.sh (yukarıya bakın)
 
 # Uygulamayı çalıştırma
 # (yapılacak: ör. sudo python3 takimlar/blacksea-antiuav/src/drone_takip.py)
@@ -89,7 +102,7 @@ Sistemde kendi eğittiğimiz iki model hızlandırıcıda çalışır.
 - **Eğitim verisi:** (yapılacak) Açık drone sesi veri setleri; seçim ve lisans kontrolü sürüyor. Kendi drone'umuzun ses kayıtları da eklenecek.
 - **Test verisi:** (yapılacak) `test-seti/ses/` altında, eğitimde kullanılmamış kayıtlar.
 - **Eğitim süreci:** (yapılacak) PC'de; betikler `training/` altında.
-- **Hızlandırıcıda / CPU'da çalışan kısım:** (yapılacak) CNN C7x'te; spektrogram hesabı ve GCC-PHAT yön bulma ARM CPU'da; servo PWM üretimi de T3-GEM-O1'de; STM32 yalnızca ham sesi USB'ye aktarır.
+- **Hızlandırıcıda / CPU'da çalışan kısım:** (yapılacak) CNN C7x'te; spektrogram hesabı ve GCC-PHAT yön bulma ARM CPU'da; ses I2S ile doğrudan karta gelir; servo PWM üretimi de T3-GEM-O1'de.
 
 ## Sonuçlar
 
