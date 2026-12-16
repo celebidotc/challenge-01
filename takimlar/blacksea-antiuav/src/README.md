@@ -10,11 +10,22 @@ Planlanan dosyalar:
 | `drone_takip.py` (yapılacak) | Canlı uygulama: kamera, ses, iki model, takip ve gimbal kontrolü |
 | `kamera.py` (yapılacak) | CSI kameradan görüntü okuma, ayrı thread, yalnızca en son kare |
 | `ses_yon.py` | Stereo sesten GCC-PHAT ile yön bulma (kanal takası, kazanç eşitleme, sessizlik eşiği), açı yumuşatma ve açıyı pan servo komutuna çevirme. Yalnızca numpy, donanımdan bağımsız |
-| `servo_pwm.py` | Servoları sysfs PWM ile sürme. Pan: HAT pin 33 (EPWM1 kanal B). Pin 32 arızalı |
+| `servo_pwm.py` | Servoları sysfs PWM ile sürme. Tilt: HAT pin 32 (ECAP0), 1000 us yukarı, 1500 orta, 1850 aşağı sınırı (kırpılır). Pan: HAT pin 33 (EPWM1 kanal B). pwmchip denetleyici adresinden bulunur |
+| `servo_deneme.py` | Tilt servosu denemesi (onaylı son hal): ortadan yukarı, aşağı, tekrar orta; yumuşak 50 adım |
 | `ses_yon_servo.py` | Canlı deneme: `arecord` ile mikrofonları okur, pan servosunu sesin yönüne çevirir |
 | `ses.py` (yapılacak) | Log-mel spektrogram ve drone sesi modeli |
 | `gimbal.py` (yapılacak) | Görüntüdeki kutuya göre PID ile pan-tilt takibi |
 | `firmware/stm32/` (yapılacak) | STM32 Nucleo-G4 yazılımı: I2S ile iki INMP441'den ham ses okuma ve USB sanal seri port üzerinden T3'e aktarma (hesap yapmaz) |
+
+## Tilt servosu denemesi (`servo_deneme.py`)
+
+Pin 32'deki servo fiziksel olarak tilt eksenidir (küçük darbe yukarı, büyük darbe aşağı).
+Servo 2000 us'de mekanik olarak sonuna kadar inemediği için aşağı yol %30 kısaltıldı:
+sınırlar 1000 us (yukarı) / 1500 us (orta) / 1850 us (aşağı), periyot 20 ms.
+
+```bash
+sudo python3 takimlar/blacksea-antiuav/src/servo_deneme.py
+```
 
 ## Ses yönü ile pan servosu (`ses_yon_servo.py`)
 
@@ -40,7 +51,7 @@ Sık kullanılan ayarlar:
 - `--ters`: servo sesin tersi yöne dönüyorsa.
 - `--mod goreli`: mikrofonlar kamerayla birlikte dönüyorsa (varsayılan `mutlak`: mikrofonlar sabit).
 - `--esik`: sessizlik eşiği, gürültü tabanının katı (varsayılan 2.5; oda denemesinde drone sesi 5 m'de 4-6x idi).
-- `--tilt-pin`, `--tilt-aci`: ikinci servo takılınca. İki mikrofon yalnızca yatay yön verdiği için tilt sabit açıda tutulur.
+- `--tilt-pin 32`, `--tilt-aci`: tilt servosu (pin 32) için. Tilt darbesi 1000-1850 us'ye kırpılır. İki mikrofon yalnızca yatay yön verdiği için tilt sabit açıda tutulur.
 - `--csv log.csv`: her bloğun seviye, güven ve açısını kaydeder. `--wav kayit.wav`: canlı yerine kayıttan oynatır.
 
 İki mikrofonlu dizi önü ve arkayı ayırt edemez; arkadan gelen ses öndeki ayna açısında görünür.

@@ -2,10 +2,19 @@
 
 Pin eşlemesi (/boot/uEnv.txt'de açık olan overlay'ler, t3gemstone/linux 6.12):
 
-    HAT pin 33  GPIO13  EPWM1 kanal B  denetleyici 23010000.pwm  kanal 1   <-- PAN (sağlam)
-    HAT pin 32  GPIO12  ECAP0          denetleyici 23100000.pwm  kanal 0   <-- arızalı, kullanmayın
+    HAT pin 32  GPIO12  ECAP0          denetleyici 23100000.pwm  kanal 0   <-- TILT (yukarı/aşağı)
+    HAT pin 33  GPIO13  EPWM1 kanal B  denetleyici 23010000.pwm  kanal 1   <-- PAN  (sağa/sola)
 
-``pwmchipN`` numarası açılışta değişebildiği için denetleyici adresinden bulunur.
+Kartta denendiğinde pwmchip0 = ECAP0 (pin 32), pwmchip4 = EPWM1 (pin 33) çıktı; ancak
+``pwmchipN`` numarası açılışta değişebildiği için hiçbir yerde sabit yazılmaz, her zaman
+denetleyici adresinden bulunur (``pwmchip_bul``).
+
+Tilt kalibrasyonu (kartta denendi, 20 ms periyot):
+    1000 us = tam yukarı (mekanik olarak sonuna kadar gidebiliyor)
+    1500 us = orta
+    1850 us = aşağı sınırı. Servo 2000 us'ye mekanik olarak ulaşamıyor; aşağı yol
+              %30 kısaltıldı: 1500 + 500 * 0.7 = 1850 us.
+Tilt servosuna giden her komut bu aralığa kırpılır.
 sysfs'e yazmak root ister: betiği ``sudo`` ile çalıştırın.
 """
 from __future__ import annotations
@@ -13,15 +22,29 @@ from __future__ import annotations
 import glob
 import os
 import time
-from typing import Dict, Optional
+from typing import Dict, Optional, Tuple
+
+TILT_PIN = 32  # ECAP0, 23100000.pwm
+PAN_PIN = 33   # EPWM1 kanal B, 23010000.pwm
 
 # HAT pin numarası --> (denetleyici adresi, kanal)
 PIN_PWM: Dict[int, tuple] = {
-    33: ("23010000", 1),
-    32: ("23100000", 0),
+    PAN_PIN: ("23010000", 1),
+    TILT_PIN: ("23100000", 0),
 }
 
 SERVO_PERIYOT_NS = 20_000_000  # 50 Hz
+
+# Tilt darbe sınırları (us). Küçük darbe = yukarı, büyük darbe = aşağı.
+TILT_YUKARI_US = 1000.0
+TILT_MERKEZ_US = 1500.0
+TILT_ASAGI_KISALTMA = 0.30  # aşağı yol %30 kısa: servo sonuna kadar inemiyor
+TILT_ASAGI_US = TILT_MERKEZ_US + 500.0 * (1.0 - TILT_ASAGI_KISALTMA)  # 1850 us
+
+# Pin --> (en küçük, en büyük) izin verilen darbe, us. Listede olmayan pin kırpılmaz.
+PIN_DARBE_SINIRI: Dict[int, Tuple[float, float]] = {
+    TILT_PIN: (TILT_YUKARI_US, TILT_ASAGI_US),
+}
 
 
 def pwmchip_bul(adres: str, sysfs_kok: str = "/sys/class/pwm") -> str:
@@ -42,15 +65,17 @@ def pwmchip_bul(adres: str, sysfs_kok: str = "/sys/class/pwm") -> str:
 class SysfsServo:
     """Tek bir servoyu sysfs PWM ile sürer."""
 
-    def __init__(self, pin: int = 33, sysfs_kok: str = "/sys/class/pwm",
+    def __init__(self, pin: int = PAN_PIN, sysfs_kok: str = "/sys/class/pwm",
                  min_darbe_us: float = 500.0, maks_darbe_us: float = 2500.0,
-                 bekleme_s: float = 0.1):
+                 bekleme_s: float = 0.1, darbe_siniri: Optional[Tuple[float, float]] = None):
+        """``darbe_siniri`` verilmezse pinin kalibre sınırı (tilt için 1000-1850 us) kullanılır."""
         if pin not in PIN_PWM:
             raise ValueError(f"desteklenen pinler: {sorted(PIN_PWM)}")
         adres, kanal = PIN_PWM[pin]
         self.pin = pin
         self.min_darbe_us = min_darbe_us
         self.maks_darbe_us = maks_darbe_us
+        self.darbe_siniri = darbe_siniri if darbe_siniri is not None else PIN_DARBE_SINIRI.get(pin)
         self.chip = pwmchip_bul(adres, sysfs_kok)
         self.yol = os.path.join(self.chip, f"pwm{kanal}")
         if not os.path.isdir(self.yol):
@@ -72,12 +97,24 @@ class SysfsServo:
         aci = max(0.0, min(180.0, aci))
         return self.min_darbe_us + aci / 180.0 * (self.maks_darbe_us - self.min_darbe_us)
 
-    def aci_yaz(self, aci: float) -> None:
-        ns = int(round(self.darbe_us(aci) * 1000))
-        _yaz(os.path.join(self.yol, "duty_cycle"), str(ns))
+    def kirp_us(self, us: float) -> float:
+        """Darbeyi pinin mekanik sınırına kırpar (tilt: 1000-1850 us)."""
+        if self.darbe_siniri is None:
+            return us
+        alt, ust = self.darbe_siniri
+        return max(alt, min(ust, us))
+
+    def darbe_yaz_us(self, us: float) -> float:
+        """Darbe genişliğini mikrosaniye olarak yazar (sınıra kırpılmış); yazılan değeri döndürür."""
+        us = self.kirp_us(us)
+        _yaz(os.path.join(self.yol, "duty_cycle"), str(int(round(us * 1000))))
         if not self.acik:
             _yaz(os.path.join(self.yol, "enable"), "1")
             self.acik = True
+        return us
+
+    def aci_yaz(self, aci: float) -> None:
+        self.darbe_yaz_us(self.darbe_us(aci))
 
     def kapat(self) -> None:
         """PWM'i durdurur; servo serbest kalır."""
