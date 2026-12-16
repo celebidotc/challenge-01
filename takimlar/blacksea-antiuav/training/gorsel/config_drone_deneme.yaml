@@ -1,4 +1,4 @@
-# Deneme (smoke test): 1 epoch, kucuk alt kume. Amac: egitim + ONNX + AM67A derleme hattinin
+# Deneme (smoke test): 3 epoch, kucuk alt kume. Amac: egitim + ONNX + AM67A derleme hattinin
 # bastan sona calistigini gormek. Dogruluk beklenmez.
 # Calistirma (WSL, ti-env acik):
 #   python3 modelmaker_veri_hazirla.py --proje ~/edgeai-tensorlab/edgeai-modelmaker/data/projects/dut_drone_deneme --train dut:$HOME/veri/dut/train/img:$HOME/veri/dut/coco/train.json --val dut:$HOME/veri/dut/val/img:$HOME/veri/dut/coco/val.json --max-train 200 --max-val 100
@@ -18,7 +18,10 @@ dataset:
 training:
     enable: True
     model_name: 'yolox_nano_lite'
-    training_epochs: 1
+    training_epochs: 3
+    # ModelMaker varsayilanlari (warmup 25? son 15 epoch sabit lr) kisa egitimde gecersiz zamanlayici uretiyor
+    warmup_epochs: 1
+    num_last_epochs: 1
     batch_size: 8
     num_gpus: 1
 
