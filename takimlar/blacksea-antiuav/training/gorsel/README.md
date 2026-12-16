@@ -23,6 +23,9 @@ TI edgeai-tensorlab / ModelMaker ile `yolox_*_lite` dedektörü eğitilir ve AM6
 
 ```bash
 python3 dut_voc2coco.py ~/veri/dut
+python3 modelmaker_veri_hazirla.py --proje ~/edgeai-tensorlab/edgeai-modelmaker/data/projects/dut_drone_deneme \
+   --train dut:$HOME/veri/dut/train/img:$HOME/veri/dut/coco/train.json \
+   --val dut:$HOME/veri/dut/val/img:$HOME/veri/dut/coco/val.json --max-train 200 --max-val 100
 cd ~/edgeai-tensorlab/edgeai-modelmaker
 ./run_modelmaker.sh AM67A ~/drone/config_drone_deneme.yaml   # 1 epoch deneme + derleme
 ```

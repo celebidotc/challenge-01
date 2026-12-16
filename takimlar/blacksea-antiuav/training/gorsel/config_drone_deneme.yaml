@@ -1,6 +1,7 @@
 # Deneme (smoke test): 1 epoch, kucuk alt kume. Amac: egitim + ONNX + AM67A derleme hattinin
 # bastan sona calistigini gormek. Dogruluk beklenmez.
 # Calistirma (WSL, ti-env acik):
+#   python3 modelmaker_veri_hazirla.py --proje ~/edgeai-tensorlab/edgeai-modelmaker/data/projects/dut_drone_deneme --train dut:$HOME/veri/dut/train/img:$HOME/veri/dut/coco/train.json --val dut:$HOME/veri/dut/val/img:$HOME/veri/dut/coco/val.json --max-train 200 --max-val 100
 #   cd ~/edgeai-tensorlab/edgeai-modelmaker && ./run_modelmaker.sh AM67A ~/drone/config_drone_deneme.yaml
 common:
     target_module: 'vision'
@@ -9,12 +10,10 @@ common:
     run_name: 'deneme/{model_name}'
 
 dataset:
-    enable: True
+    # Veri klasoru modelmaker_veri_hazirla.py ile onceden kuruluyor (liste modu bu surumde bolumleri yazmiyor).
+    # DUT test bolumu egitimde HIC kullanilmaz.
+    enable: False
     dataset_name: dut_drone_deneme
-    # egitim ve dogrulama bolumleri dogrudan veriliyor; DUT test bolumu egitimde HIC kullanilmaz
-    input_data_path: ['/home/omer/veri/dut/train/img', '/home/omer/veri/dut/val/img']
-    input_annotation_path: ['/home/omer/veri/dut/coco/train.json', '/home/omer/veri/dut/coco/val.json']
-    max_num_files: [200, 100]
 
 training:
     enable: True
