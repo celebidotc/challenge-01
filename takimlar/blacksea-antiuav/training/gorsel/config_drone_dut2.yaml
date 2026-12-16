@@ -6,10 +6,12 @@
 #       ~/edgeai-tensorlab/edgeai-mmdetection/configs/yolox/yolox_tiny_8xb8-300e_coco.py
 # Ek on kosul: derleme kalibrasyonu 640 (training/gorsel/README.md "Bilinen sorun").
 # Veri klasoru:
-#   python3 modelmaker_veri_hazirla.py --proje ~/edgeai-tensorlab/edgeai-modelmaker/data/projects/dut_drone \
-#     --train dut:$HOME/veri/dut/train/img:$HOME/veri/dut/coco/train.json --val dut:$HOME/veri/dut/val/img:$HOME/veri/dut/coco/val.json
+#   python3 video_kare_cikar.py kare_dizisi <takip_img_kok> ~/veri/dut_takip_kare --gt-kok ~/veri/dut_takip/gt --adim 5
+#   python3 modelmaker_veri_hazirla.py --proje ~/edgeai-tensorlab/edgeai-modelmaker/data/projects/dut_drone_takip \
+#     --train dut:$HOME/veri/dut/train/img:$HOME/veri/dut/coco/train.json --train takip:$HOME/veri/dut_takip_kare/img:$HOME/veri/dut_takip_kare/coco.json \
+#     --val dut:$HOME/veri/dut/val/img:$HOME/veri/dut/coco/val.json
 # Calistirma:
-#   cd ~/edgeai-tensorlab/edgeai-modelmaker && ./run_modelmaker.sh AM67A ~/drone/config_drone_dut.yaml
+#   cd ~/edgeai-tensorlab/edgeai-modelmaker && ./run_modelmaker.sh AM67A ~/drone/config_drone_dut2.yaml
 common:
     target_module: 'vision'
     task_type: 'detection'
