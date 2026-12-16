@@ -11,6 +11,7 @@ Planlanan dosyalar:
 | `kamera.py` (yapılacak) | CSI kameradan görüntü okuma, ayrı thread, yalnızca en son kare |
 | `ses_yon.py` | Stereo sesten GCC-PHAT ile yön bulma (kanal takası, kazanç eşitleme, sessizlik eşiği), açı yumuşatma ve açıyı pan servo komutuna çevirme. Yalnızca numpy, donanımdan bağımsız |
 | `servo_pwm.py` | Servoları sysfs PWM ile sürme. Tilt: HAT pin 32 (ECAP0), 1075 us yukarı, 1500 orta, 1850 aşağı sınırı (kırpılır). Pan: HAT pin 33 (EPWM1 kanal B). pwmchip denetleyici adresinden bulunur |
+| `gimbal_senaryo.py` | İki servo birlikte: x (pan, -90..+90) / y (tilt, -45..+45) koordinatlarıyla tarama turu, sese hızlı ama yumuşak dönüş, dairesel drone takibi. Ses yokken sürekli tarama `tarama_dongusu` ile |
 | `servo_deneme.py` | Tilt servosu denemesi (onaylı son hal): ortadan yukarı, aşağı, tekrar orta; yumuşak 50 adım |
 | `ses_yon_servo.py` | Canlı deneme: `arecord` ile mikrofonları okur, pan servosunu sesin yönüne çevirir |
 | `ses.py` (yapılacak) | Log-mel spektrogram ve drone sesi modeli |

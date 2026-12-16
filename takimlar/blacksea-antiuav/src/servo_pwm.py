@@ -42,6 +42,36 @@ TILT_ASAGI_KISALTMA = 0.30
 TILT_YUKARI_US = TILT_MERKEZ_US - 500.0 * (1.0 - TILT_YUKARI_KISALTMA)  # 1075 us
 TILT_ASAGI_US = TILT_MERKEZ_US + 500.0 * (1.0 - TILT_ASAGI_KISALTMA)    # 1850 us
 
+# Pan darbe sınırları (us). Henüz kartta kalibre edilmedi: servo 0-180 derecesi güvenli
+# tarafta 1000-2000 us kabul edildi. Uçlarda mekanik sona dayanıyorsa ya da 180 dereceyi
+# tam dönmüyorsa yalnızca bu iki değeri değiştirin. PAN_YON: +1 ise +x (sağ) büyük darbe.
+PAN_SOL_US = 1000.0
+PAN_MERKEZ_US = 1500.0
+PAN_SAG_US = 2000.0
+PAN_YON = +1
+
+# Gimbal koordinatları (derece): x = pan, -90 (sol) .. +90 (sağ), servonun 0-180'i;
+# y = tilt, -45 (aşağı) .. +45 (yukarı), servonun 0-90'ı. 0,0 = orta (1500 us, 1500 us).
+X_SINIR = 90.0
+Y_SINIR = 45.0
+
+
+def x_den_pan_us(x: float, yon: int = PAN_YON) -> float:
+    """Pan açısı x (-90..+90) --> darbe (us); aralık dışı kırpılır."""
+    x = max(-X_SINIR, min(X_SINIR, x)) * yon
+    if x >= 0:
+        return PAN_MERKEZ_US + x / X_SINIR * (PAN_SAG_US - PAN_MERKEZ_US)
+    return PAN_MERKEZ_US + x / X_SINIR * (PAN_MERKEZ_US - PAN_SOL_US)
+
+
+def y_den_tilt_us(y: float) -> float:
+    """Tilt açısı y (-45 aşağı..+45 yukarı) --> darbe (us); her yarı kendi sınırına ölçeklenir."""
+    y = max(-Y_SINIR, min(Y_SINIR, y))
+    if y >= 0:
+        return TILT_MERKEZ_US - y / Y_SINIR * (TILT_MERKEZ_US - TILT_YUKARI_US)
+    return TILT_MERKEZ_US - y / Y_SINIR * (TILT_ASAGI_US - TILT_MERKEZ_US)
+
+
 # Pin --> (en küçük, en büyük) izin verilen darbe, us. Listede olmayan pin kırpılmaz.
 PIN_DARBE_SINIRI: Dict[int, Tuple[float, float]] = {
     TILT_PIN: (TILT_YUKARI_US, TILT_ASAGI_US),
@@ -138,6 +168,12 @@ class SahteServo:
         self.komutlar.append(aci)
         if self.yazdir:
             print(f"[sahte-servo {self.ad}] {aci:6.1f}°")
+
+    def darbe_yaz_us(self, us: float) -> float:
+        self.komutlar.append(us)
+        if self.yazdir:
+            print(f"[sahte-servo {self.ad}] {us:7.1f} us")
+        return us
 
     def kapat(self) -> None:
         pass

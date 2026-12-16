@@ -338,3 +338,71 @@ def test_canli_betik_kazanc_olcumu(tmp_path, capsys):
     args = ses_yon_servo.arguman_ayristir(["--wav", str(wav), "--kazanc-olc", "1"])
     assert ses_yon_servo.calistir(args, pan=servo_pwm.SahteServo()) == 0
     assert "--kazanc1 1.43" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# İki servolu gimbal senaryosu
+
+import gimbal_senaryo as gs  # noqa: E402
+
+
+def test_xy_darbe_eslemesi_ve_kirpma():
+    assert servo_pwm.x_den_pan_us(0) == 1500
+    assert servo_pwm.x_den_pan_us(90) == 2000 and servo_pwm.x_den_pan_us(-90) == 1000
+    assert servo_pwm.x_den_pan_us(200) == 2000  # kırpılır
+    assert servo_pwm.x_den_pan_us(90, yon=-1) == 1000
+    assert servo_pwm.y_den_tilt_us(0) == 1500
+    assert servo_pwm.y_den_tilt_us(45) == pytest.approx(1075)   # yukarı
+    assert servo_pwm.y_den_tilt_us(-45) == pytest.approx(1850)  # aşağı
+    assert servo_pwm.y_den_tilt_us(-90) == pytest.approx(1850)
+
+
+def _kosu():
+    g = gs.Gimbal(servo_pwm.SahteServo("pan"), servo_pwm.SahteServo("tilt"))
+    gs.senaryo(g, gercek_zaman=False, yazdir=False)
+    return g
+
+
+def test_senaryo_sinirlarda_kalir_ve_yumusak():
+    g = _kosu()
+    pan, tilt = g.pan.komutlar, g.tilt.komutlar
+    assert len(pan) == len(tilt) > 100
+    assert min(pan) >= 1000 and max(pan) <= 2000
+    assert min(tilt) >= 1075 - 1e-6 and max(tilt) <= 1850 + 1e-6
+    assert pan[0] == 1500 and tilt[0] == 1500  # origin'de başlar
+    assert g.konum == pytest.approx((-90.0, 0.0), abs=1e-9)  # dairenin başlangıcında biter
+    # bir komut aralığında (20 ms) hiçbir eksen 6 dereceden fazla sıçramaz
+    x = [(p - 1500) / 500 * 90 for p in pan]
+    assert max(abs(b - a) for a, b in zip(x, x[1:])) < 6.0
+
+
+def test_tarama_turu_kose_noktalari():
+    yol = gs.tarama_turu()
+    for kose in gs.TARAMA_NOKTALARI:
+        assert any(n == pytest.approx(kose) for n in yol)
+    assert yol[-1] == pytest.approx(gs.ORIGIN)
+    toplam = len(yol) * gs.DT
+    assert 8.0 < toplam < 16.0  # ne çok yavaş ne çok hızlı
+
+
+def test_daire_yolu_elips_uzerinde():
+    yol = gs.daire_yolu()
+    for x, y in yol:
+        assert (x / 90) ** 2 + (y / 45) ** 2 == pytest.approx(1.0)
+    n = len(yol)
+    assert yol[n // 4 - 1] == pytest.approx((0, 45), abs=1e-6)
+    assert yol[n // 2 - 1] == pytest.approx((90, 0), abs=1e-6)
+    assert yol[3 * n // 4 - 1] == pytest.approx((0, -45), abs=1e-6)
+    assert yol[-1] == pytest.approx((-90, 0), abs=1e-6)
+
+
+def test_tarama_dongusu_kesilince_durur():
+    g = gs.Gimbal(servo_pwm.SahteServo("pan"), servo_pwm.SahteServo("tilt"))
+    sayac = {"n": 0}
+
+    def kesildi():
+        sayac["n"] += 1
+        return sayac["n"] > 1000  # tur sayısı verilmedi: sonsuz, tespit gelince keser
+
+    assert gs.tarama_dongusu(g, kesildi=kesildi, gercek_zaman=False) is True
+    assert len(g.pan.komutlar) == 1000
