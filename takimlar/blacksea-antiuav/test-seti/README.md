@@ -1,21 +1,16 @@
 # test-seti/
 
-Jüri Heyeti'nin modelleri test etmesi için gereken test verisi (şartname md. 5). Biçim: [Test Seti Biçimleri](https://docs.t3gemstone.org/tr/competitions/t3-gemstone-challenge/edge-ai/test-set-formats).
-
-Planlanan yapı (yapılacak, kesinleşince güncellenecek):
+Jüri Heyeti'nin modelleri test etmesi için test verisi (şartname md. 5). Biçim: [Test Seti Biçimleri](https://docs.t3gemstone.org/tr/competitions/t3-gemstone-challenge/edge-ai/test-set-formats), nesne tespiti.
 
 ```
 test-seti/
-├── siniflar.txt      görüntü modelinin sınıfları (ör. drone)
-├── goruntuler/       ornek_001.jpg ...
-├── etiketler/        ornek_001.txt ... (YOLO: sinif_no x_merkez y_merkez genislik yukseklik)
-└── ses/              drone sesi var/yok kısa kayıtlar (biçimi ana README'de açıklanacak)
+├── siniflar.txt      drone
+├── goruntuler/       500 görüntü (00002.jpg ...)
+├── etiketler/        500 etiket (YOLO: sinif_no x_merkez y_merkez genislik yukseklik, 0-1)
+└── ses/              (yapılacak) drone sesi var/yok kısa kayıtlar
 ```
 
-Kurallar:
-
-- Toplamda en fazla 500 örnek. Dosya adlarında yalnızca küçük harf, rakam, tire ve alt çizgi.
-- Eğitimde kullanılan veri buraya konmaz.
-- Kişiyi tanımlayabilecek bilgi (yüz vb.) bulunmaz.
-
-(yapılacak: veri eklenecek)
+- **Kaynak:** [DUT Anti-UAV tespit seti](https://github.com/wangdongdut/DUT-Anti-UAV) **test** bölümü (2.200 görüntü) içinden sabit tohumla (0) rastgele seçilen 500 görüntü; `training/gorsel/dut_voc2coco.py --yolo-test` ile üretildi. Lisans: Apache-2.0 (yeniden dağıtıma izin verir).
+- **Eğitimde kullanılmadı.** Model yalnızca DUT train bölümüyle eğitildi, val bölümüyle seçildi.
+- Görüntüler dış mekânda gökyüzü / bina / ağaç önünde drone'lar içerir; kişiyi tanımlayabilecek bilgi yoktur.
+- Değerlendirme: `degerlendir.sh` → `src/degerlendir.py` (mAP@0.5, ana metrik).
