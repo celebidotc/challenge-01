@@ -274,6 +274,34 @@ def test_sysfs_servo_pin33_yazar(tmp_path):
     assert oku("enable") == "0"
 
 
+def test_tilt_pin32_kalibre_sinira_kirpar(tmp_path):
+    kok = sahte_sysfs(tmp_path)
+    s = servo_pwm.SysfsServo(servo_pwm.TILT_PIN, sysfs_kok=kok)
+    assert s.yol.endswith(os.path.join("pwmchip0", "pwm0"))  # ECAP0
+    oku = lambda: int(open(os.path.join(s.yol, "duty_cycle")).read())  # noqa: E731
+    assert servo_pwm.TILT_YUKARI_US == pytest.approx(1075.0)
+    assert servo_pwm.TILT_ASAGI_US == pytest.approx(1850.0)
+    assert s.darbe_yaz_us(2000) == pytest.approx(1850.0) and oku() == 1_850_000
+    assert s.darbe_yaz_us(1000) == pytest.approx(1075.0) and oku() == 1_075_000
+    s.darbe_yaz_us(1500)
+    assert oku() == 1_500_000
+    s.aci_yaz(180)  # açı yolu da kırpılır
+    assert oku() == 1_850_000
+    # pan (pin 33) kırpılmaz
+    p = servo_pwm.SysfsServo(servo_pwm.PAN_PIN, sysfs_kok=kok)
+    assert p.darbe_yaz_us(2000) == pytest.approx(2000.0)
+
+
+def test_servo_deneme_sirasi():
+    import servo_deneme
+    kuru = servo_deneme._KuruServo(yazdir=False)
+    servo_deneme.calistir(kuru, uyku=lambda s: None, yazdir=False)
+    d = kuru.darbeler
+    assert len(d) == 1 + 3 * servo_deneme.ADIM_SAYISI
+    assert d[0] == 1500 and d[50] == pytest.approx(1075) and d[100] == pytest.approx(1850) and d[-1] == 1500
+    assert min(d) == pytest.approx(1075) and max(d) == pytest.approx(1850)
+
+
 # ---------------------------------------------------------------------------
 
 def wav_yaz(yol, x):
@@ -310,3 +338,92 @@ def test_canli_betik_kazanc_olcumu(tmp_path, capsys):
     args = ses_yon_servo.arguman_ayristir(["--wav", str(wav), "--kazanc-olc", "1"])
     assert ses_yon_servo.calistir(args, pan=servo_pwm.SahteServo()) == 0
     assert "--kazanc1 1.43" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# İki servolu gimbal senaryosu
+
+import gimbal_senaryo as gs  # noqa: E402
+
+
+def test_xy_darbe_eslemesi_ve_kirpma():
+    assert servo_pwm.x_den_pan_us(0) == 1500
+    assert servo_pwm.x_den_pan_us(90) == 600 and servo_pwm.x_den_pan_us(-90) == 2200  # sağ = küçük darbe
+    assert servo_pwm.x_den_pan_us(200) == 600  # kırpılır
+    assert servo_pwm.x_den_pan_us(90, yon=+1) == 2200
+    assert servo_pwm.y_den_tilt_us(0) == 1500
+    assert servo_pwm.y_den_tilt_us(45) == pytest.approx(1075)   # yukarı
+    assert servo_pwm.y_den_tilt_us(-45) == pytest.approx(1850)  # aşağı
+    assert servo_pwm.y_den_tilt_us(-90) == pytest.approx(1850)
+
+
+def _kosu():
+    g = gs.Gimbal(servo_pwm.SahteServo("pan"), servo_pwm.SahteServo("tilt"))
+    gs.senaryo(g, gercek_zaman=False, yazdir=False)
+    return g
+
+
+def test_senaryo_sinirlarda_kalir_ve_yumusak():
+    g = _kosu()
+    pan, tilt = g.pan.komutlar, g.tilt.komutlar
+    assert len(pan) == len(tilt) > 100
+    assert min(pan) >= 600 and max(pan) <= 2200
+    assert min(tilt) >= 1075 - 1e-6 and max(tilt) <= 1850 + 1e-6  # her adımda
+    assert pan[0] == 1500 and tilt[0] == 1500  # origin'de başlar
+    assert g.konum == pytest.approx((0.0, 0.0), abs=1e-9)  # origin'de park eder
+    assert pan[-1] == pytest.approx(1500) and tilt[-1] == pytest.approx(1500)
+    # ardışık iki komut (20 ms) arasında hiçbir servo hız sınırından fazla değişmez
+    for d in (pan, tilt):
+        assert max(abs(b - a) for a, b in zip(d, d[1:])) <= servo_pwm.MAKS_ADIM_US + 1e-9
+
+
+def test_daire_sirasinda_tilt_sicramaz():
+    g = gs.Gimbal(servo_pwm.SahteServo("pan"), servo_pwm.SahteServo("tilt"))
+    g.git((-90, 0))
+    gs.oynat(g, gs.daire_yolu(), gercek_zaman=False)
+    t = g.tilt.komutlar
+    adimlar = [abs(b - a) for a, b in zip(t, t[1:])]
+    assert max(adimlar) < 15  # daire yolunun kendisi zaten yumuşak, sınıra hiç dayanmaz
+    assert min(t) == pytest.approx(1075, abs=1) and max(t) == pytest.approx(1850, abs=1)
+
+
+def test_hiz_siniri_ani_komutu_boler():
+    g = gs.Gimbal(servo_pwm.SahteServo("pan"), servo_pwm.SahteServo("tilt"))
+    g.git((0, 0))
+    for _ in range(40):
+        g.git((0, 45))  # tek seferde en üste: 425 us'lik sıçrama
+    t = g.tilt.komutlar
+    assert t[1] == pytest.approx(1500 - servo_pwm.MAKS_ADIM_US)
+    assert t[-1] == pytest.approx(1075)
+
+
+def test_tarama_turu_kose_noktalari():
+    yol = gs.tarama_turu()
+    for kose in gs.TARAMA_NOKTALARI:
+        assert any(n == pytest.approx(kose) for n in yol)
+    assert yol[-1] == pytest.approx(gs.ORIGIN)
+    toplam = len(yol) * gs.DT
+    assert 16.0 < toplam < 30.0  # gözle izlenebilir, ama çok yavaş değil
+
+
+def test_daire_yolu_elips_uzerinde():
+    yol = gs.daire_yolu()
+    for x, y in yol:
+        assert (x / 90) ** 2 + (y / 45) ** 2 == pytest.approx(1.0)
+    n = len(yol)
+    assert yol[n // 4 - 1] == pytest.approx((0, 45), abs=1e-6)
+    assert yol[n // 2 - 1] == pytest.approx((90, 0), abs=1e-6)
+    assert yol[3 * n // 4 - 1] == pytest.approx((0, -45), abs=1e-6)
+    assert yol[-1] == pytest.approx((-90, 0), abs=1e-6)
+
+
+def test_tarama_dongusu_kesilince_durur():
+    g = gs.Gimbal(servo_pwm.SahteServo("pan"), servo_pwm.SahteServo("tilt"))
+    sayac = {"n": 0}
+
+    def kesildi():
+        sayac["n"] += 1
+        return sayac["n"] > 1000  # tur sayısı verilmedi: sonsuz, tespit gelince keser
+
+    assert gs.tarama_dongusu(g, kesildi=kesildi, gercek_zaman=False) is True
+    assert len(g.pan.komutlar) == 1000

@@ -37,7 +37,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from ses_yon import (AciYumusatici, PanServoEsleme, SesYonAyar,  # noqa: E402
                      SesYonKestirici, kazanc_olc, s32_to_float)
-from servo_pwm import servo_ac  # noqa: E402
+from servo_pwm import PAN_PIN, servo_ac  # noqa: E402
 
 
 def arecord_bloklari(cihaz: str, fs: int, blok: int) -> Iterator[np.ndarray]:
@@ -96,8 +96,10 @@ def arguman_ayristir(argv=None) -> argparse.Namespace:
     p.add_argument("--sessizlik-s", type=float, default=1.0,
                    help="Başlangıçta gürültü tabanının ölçüleceği süre (0: ölçme)")
     p.add_argument("--taban", type=float, help="Gürültü tabanını elle ver (RMS, tam ölçek=1)")
-    p.add_argument("--pan-pin", type=int, default=33)
-    p.add_argument("--tilt-pin", type=int, help="İkinci servo (tilt) pini; verilmezse tilt yok")
+    p.add_argument("--pan-pin", type=int, default=PAN_PIN, help="Pan (sağ/sol) servosu pini")
+    p.add_argument("--tilt-pin", type=int,
+                   help="Tilt servosu pini (takılıysa 32); verilmezse tilt sürülmez. "
+                        "Tilt darbesi 1075-1850 us'ye kırpılır")
     p.add_argument("--tilt-aci", type=float, default=90.0, help="Tilt servosunun sabit açısı")
     p.add_argument("--mod", choices=("mutlak", "goreli"), default="mutlak",
                    help="mutlak: mikrofonlar sabit; goreli: mikrofonlar kamerayla döner")
@@ -139,8 +141,6 @@ def calistir(args: argparse.Namespace, bloklar: Optional[Iterator[np.ndarray]] =
     if pan is None:
         pan = servo_ac(args.pan_pin, args.kuru, "pan")
     if tilt is None and args.tilt_pin is not None:
-        if args.tilt_pin == 32:
-            print("Uyarı: pin 32 arızalı olarak işaretli.", file=sys.stderr)
         tilt = servo_ac(args.tilt_pin, args.kuru, "tilt")
 
     csv = open(args.csv, "w") if args.csv else None
