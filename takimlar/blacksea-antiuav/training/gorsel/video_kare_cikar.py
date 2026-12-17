@@ -131,6 +131,9 @@ def kare_dizisi(a, rng):
             if aday and os.path.exists(aday):
                 gt_yol = aday
                 break
+        if gt_yol is None and a.gt_kok:
+            adaylar = sorted(glob.glob(os.path.join(a.gt_kok, "**", f"{dizi}*.txt"), recursive=True))
+            gt_yol = adaylar[0] if adaylar else None
         if gt_yol is None:
             print(f"UYARI: gt bulunamadi, atlandi: {dizi}")
             continue

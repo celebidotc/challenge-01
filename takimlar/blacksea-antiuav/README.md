@@ -119,6 +119,38 @@ Görüntü modeli, kartta (T3-GEM-O1, C7x) `src/degerlendir.py` ile `test-seti/`
 
 Doğrulama bölümünde (DUT val, PC'de TIDL emülasyonu, 300 kare) aynı 8-bit derlenmiş model AP50 %95,5 verdi. Test bölümündeki düşüş, test bölümünün farklı sahne ve mesafelerden oluşmasından kaynaklanır; raporladığımız değer test setindekidir.
 
+### Ayrıntılı analiz
+
+Aynı test ölçümünün kutu kutu tahminleriyle (`degerlendir.sh` → `tahminler.json`) PC'de `training/gorsel/analiz.py` çalıştırıldı. Tüm grafikler ve sayılar: [`docs/analiz/`](docs/analiz/) ([özet](docs/analiz/ozet.md)).
+
+| Ölçüt (500 görüntü, 513 drone, IoU ≥ 0,5) | Değer |
+|---|---|
+| TP / FP / FN (skor ≥ 0,3) | 458 / 106 / 55 |
+| Precision / recall / F1 (skor ≥ 0,3) | 0,812 / 0,893 / 0,851 |
+| En iyi F1 ve eşiği | 0,857 (skor ≥ 0,38) |
+| Doğru tespitlerde ortalama IoU | 0,724 |
+
+| Drone boyutu (640×640 girişte uzun kenar) | <8 px | 8-16 | 16-32 | 32-64 | ≥64 px |
+|---|---|---|---|---|---|
+| Drone sayısı | 28 | 175 | 103 | 73 | 134 |
+| Recall (skor ≥ 0,3) | 0,86 | 0,82 | 0,94 | 0,92 | 0,94 |
+
+| | |
+|---|---|
+| ![PR eğrisi](docs/analiz/pr_egrisi.png) | ![Eşiğe göre F1](docs/analiz/esik_f1.png) |
+| ![TP/FP/FN](docs/analiz/tp_fp_fn.png) | ![Boyuta göre recall](docs/analiz/boyut_basari.png) |
+| ![Skor dağılımı](docs/analiz/skor_dagilimi.png) | ![IoU dağılımı](docs/analiz/iou_dagilimi.png) |
+
+![Eğitim eğrileri](docs/analiz/egitim_egrileri.png)
+
+Örnekler: [doğru tespitler](docs/analiz/ornek_dogru.jpg), [yanlış alarmlar](docs/analiz/ornek_yanlis_alarm.jpg), [kaçırılan dronelar](docs/analiz/ornek_kacirilan.jpg).
+
+Gözlemler:
+- Eşik 0,3 ile en iyi F1 eşiği (0,38) arasındaki fark çok küçük; sahada 0,3 kullanıyoruz çünkü kaçırılan drone, yanlış alarmdan daha pahalı (yanlış alarmları sistemde ses yönü ve kareler arası takip doğrulaması eleyecek).
+- En yüksek skorlu "yanlış alarmların" çoğu gerçekte drone'un üzerinde ama IoU 0,5'in altında kalan kutular (çok parçalı ya da yük taşıyan drone'larda kutu sınırı farkı). Gerçek arka plan hataları kuş, paraşüt gibi havadaki nesneler.
+- En zor grup 8-16 piksellik uzak dronelar (recall 0,82); test setindeki dronelerin üçte biri bu grupta.
+- Eğitim eğrisinde doğrulama mAP'i 50. epoch'ta hâlâ yükseliyordu (DUT val, PC'de kayan noktalı modelle mmdet değerlendirmesi: mAP@0.5 0,881). Bu yüzden ikinci eğitimde ek veri kullanıyoruz.
+
 ### Hızlandırıcı ile yalnız CPU karşılaştırması
 
 Aynı ONNX modeli, aynı test görüntüleri ve aynı 640×640 girişle, kartta `src/hiz_karsilastir.py` ile ölçüldü. "Model" yalnızca çıkarım çağrısıdır; "uçtan uca" 1920×1080 görüntünün CPU'da yeniden boyutlandırılması ve son işleme dahildir (dosya okuma hariç).

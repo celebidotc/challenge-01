@@ -1,0 +1,41 @@
+# Ikinci egitim: DUT Anti-UAV train + DUT takip setinden seyrek kareler; val ve test ayni (DUT val, DUT test).
+# Neden 640: DUT'ta drone'lar cok kucuk; 416 giriste kutularin ~%37'si 8 pikselden kucuk kaliyor (coco/ozet.txt).
+# Neden tiny_lite: C7x'te tamamen hizlanan "lite" model; s_lite 640'tan ~3,5 kat az islem, 4 GB VRAM'e sigiyor.
+# On kosul (bir kez): yolox_tiny tabanini 640 test / 448-768 egitim olcegine cevir:
+#   sed -i 's/random_size_range=(320, 640)/random_size_range=(448, 768)/; s/scale=(416, 416)/scale=(640, 640)/' \
+#       ~/edgeai-tensorlab/edgeai-mmdetection/configs/yolox/yolox_tiny_8xb8-300e_coco.py
+# Ek on kosul: derleme kalibrasyonu 640 (training/gorsel/README.md "Bilinen sorun").
+# Veri klasoru:
+#   python3 video_kare_cikar.py kare_dizisi <takip_img_kok> ~/veri/dut_takip_kare --gt-kok ~/veri/dut_takip/gt --adim 5
+#   python3 modelmaker_veri_hazirla.py --proje ~/edgeai-tensorlab/edgeai-modelmaker/data/projects/dut_drone_takip \
+#     --train dut:$HOME/veri/dut/train/img:$HOME/veri/dut/coco/train.json --train takip:$HOME/veri/dut_takip_kare/img:$HOME/veri/dut_takip_kare/coco.json \
+#     --val dut:$HOME/veri/dut/val/img:$HOME/veri/dut/coco/val.json
+# Calistirma:
+#   cd ~/edgeai-tensorlab/edgeai-modelmaker && ./run_modelmaker.sh AM67A ~/drone/config_drone_dut2.yaml
+common:
+    target_module: 'vision'
+    task_type: 'detection'
+    target_device: 'AM67A'
+    run_name: 'dut640_takip/{model_name}'
+
+dataset:
+    enable: False          # modelmaker_veri_hazirla.py ile kuruldu; DUT test bolumu egitimde HIC kullanilmaz
+    dataset_name: dut_drone_takip
+
+training:
+    enable: True
+    model_name: 'yolox_tiny_lite'
+    training_epochs: 40
+    warmup_epochs: 3
+    num_last_epochs: 10
+    batch_size: 8          # 4 GB VRAM; "out of memory" olursa 4
+    num_gpus: 1
+    input_resize: 640      # derleme on islemesi egitimle ayni olcekte olsun
+    input_cropsize: 640
+
+compilation:
+    enable: True
+    tensor_bits: 8
+    calibration_frames: 25
+    calibration_iterations: 25
+    num_frames: 300        # derlenmis (TIDL emulasyon) modelin PC'de dogruluk olcumu icin val kare sayisi
