@@ -27,13 +27,14 @@ Küçük drone'lar tesis, kamp alanı ya da etkinlik alanı gibi korunması gere
 - **T3 Gemstone O1 geliştirme kartı:** Kamera, iki yapay zekâ modeli, yön hesabı, takip ve PID.
 - **Kamera:** Raspberry Pi Camera Module v2 NoIR (Sony IMX219, 62° yatay görüş açısı), MIPI CSI ile karta bağlı. Pan-tilt düzeneğinin üstüne monte edilir.
 - **Mikrofonlar:** 2 adet INMP441 I2S MEMS mikrofon, aralarında 10–15 cm mesafe, aynı I2S hattında sol ve sağ kanal (stereo, ortak saat). Doğrudan T3-GEM-O1'in 40-pin başlığındaki McASP0 (I2S) girişine bağlıdır; ara kart yoktur.
-- **Gimbal:** 2 servo (pan: alt, tilt: üst) ve plastik pan-tilt braketi. Servolar T3-GEM-O1'in 5V hattından beslenir ve kartın PWM pinlerinden (pin 32 ve 33) sürülür. Servo besleme hattında 470–1000 µF kondansatör.
+- **Gimbal:** 2 servo (pan: alt, tilt: üst) ve plastik pan-tilt braketi. Servolar T3-GEM-O1'in 5V hattından beslenir ve kartın PWM pinlerinden sürülür: pan pin 33 (EPWM1), tilt pin 32 (ECAP0). Kalibrasyon sınırları [`src/README.md`](src/README.md) içinde. Servo besleme hattında 470–1000 µF kondansatör.
+- **Hedef:** Gerçek bir drone (demo videosunda canlı uçuş).
 
 ### Mikrofonların bağlantısı (I2S)
 
 Yön bulmak için iki mikrofonun aynı saatle örneklenmesi gerekir: sesin iki mikrofona varış farkı mikrosaniyeler mertebesindedir ve iki ayrı USB mikrofonun saatleri birbirinden bağımsız kayar. Bu yüzden iki INMP441, kartın McASP0 arabirimine ortak saat hattıyla bağlanır ve ALSA'da tek bir stereo ses kartı olarak görünür. Overlay kaynağı, kurulum betiği ve ayrıntılar: [`donanim/i2s-mikrofon/`](donanim/i2s-mikrofon/).
 
-| INMP441 pini | Mikrofon 1 (sol) | Mikrofon 2 (sağ) |
+| INMP441 pini | Mikrofon 1 (ALSA kanal 0, düzenekte sağdaki) | Mikrofon 2 (ALSA kanal 1, düzenekte soldaki) |
 |---|---|---|
 | VDD | pin 1 (3.3V) | pin 17 (3.3V) |
 | GND | GND | GND |
@@ -41,6 +42,8 @@ Yön bulmak için iki mikrofonun aynı saatle örneklenmesi gerekir: sesin iki m
 | WS | pin 35, ortak | pin 35, ortak |
 | SD | pin 38, ortak | pin 38, ortak |
 | L/R | GND | 3.3V |
+
+Kanal sırası fiziksel sol-sağ sırasının tersidir. Ses yönü kodu bunu kanal takasıyla düzeltir ve kanal 1'e 1.43 kazanç uygular. Kartta yapılan ölçümler: [`donanim/i2s-mikrofon/README.md`](donanim/i2s-mikrofon/README.md).
 
 ```bash
 # Bir kez kurulum (kartta), ardından yeniden başlatma
@@ -52,7 +55,6 @@ arecord -D hw:0,0 -c 2 -f S32_LE -r 44100 -d 5 deneme.wav
 Overlay'i U-Boot açılışta `/boot/uEnv.txt`'den uygular. Geri dönüş: `sudo cp /boot/uEnv.txt.bak-i2s /boot/uEnv.txt`; kart açılmazsa U-Boot seri konsolunda `ums 0 mmc 0` ile eMMC'yi bilgisayara bağlayıp aynı kopyalama yapılır.
 
 Spektrogram, drone sesi modeli, GCC-PHAT yön hesabı, görüntü modeli, takip, PID ve servo kontrolü dahil tüm hesaplama T3-GEM-O1 üzerinde yapılır. Jüri Heyeti'nin çalıştırdığı `degerlendir.sh` mikrofon olmadan, yalnızca `test-seti/` ile çalışır.
-- **Hedef:** Gerçek bir drone (demo videosunda canlı uçuş).
 
 Düzenek fotoğrafı: (yapılacak: `docs/duzenek.jpg`)
 
