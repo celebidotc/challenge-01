@@ -198,7 +198,7 @@ Claude (Anthropic): araştırma, planlama, donanım seçimi, repo kurulumu ve ko
 - **Takım:** BlackSea-AntiUAV
 - **Takım Kaptanı:** celebidotc
 - **Üyeler:** (yapılacak: GitHub kullanıcı adları)
-- **Danışman:** (yapılacak: var / yok; lise takımları için zorunludur)
+- **Danışman:** Yok. Takımda lise öğrencisi yok (bir üniversite mezunu, bir üniversite öğrencisi), bu yüzden danışman zorunlu değildir.
 - **Lisans:** Bu repodaki çalışmalar referans repodaki lisans koşullarına tabidir; [LICENSE](LICENSE) dosyasına bakın.
 - **Üçüncü taraf model, veri seti ve kütüphaneler:**
   - DUT Anti-UAV tespit seti, Apache-2.0 (ayrıntı: "Veri setleri" bölümü).
