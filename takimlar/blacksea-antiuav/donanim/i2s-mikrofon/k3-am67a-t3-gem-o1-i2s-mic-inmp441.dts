@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: GPL-2.0-only OR MIT
+/*
+ * T3 Gemstone O1 (AM67A / J722S): 2x INMP441 I2S MEMS mikrofon, stereo kayit.
+ *
+ * McASP0, I2S master (BCLK ve WS'yi SoC uretir), yalnizca capture, 2 slot x 32 bit.
+ * Codec olarak "adi,adau7002" (sadece capture yapan, register'siz dummy codec).
+ *
+ * 40-pin HAT baglantisi (Raspberry Pi uyumlu numaralama):
+ *   pin 12 (GPIO18)  <- pad 0x1A4, ball D25, MCASP0_ACLKX  -> INMP441 SCK  (iki mikrofonda ortak)
+ *   pin 35 (GPIO19)  <- pad 0x1A8, ball C26, MCASP0_AFSX   -> INMP441 WS   (iki mikrofonda ortak)
+ *   pin 38 (GPIO20)  <- pad 0x1A0, ball F23, MCASP0_AXR0   <- INMP441 SD   (iki mikrofonda ortak)
+ *
+ * Pad/ball bilgisi T3'un kendi k3-am67a-t3-gem-o1-pinmux.dtsi dosyasindaki
+ * hat_12_audio, hat_35_audio, hat_38_audio etiketlerinden alindi.
+ *
+ * Sayisal pinmux degerleri (cpp gerektirmesin diye acilmis halde):
+ *   0x50000 = PIN_INPUT          (RXACTIVE=1, pull kapali), mux mode 0
+ *   0x40000 = PIN_INPUT_PULLDOWN (RXACTIVE=1, pull-down acik), mux mode 0
+ *
+ * Derleme (kart uzerinde):  dtc -@ -I dts -O dtb -o <cikti>.dtbo <bu dosya>
+ */
+/dts-v1/;
+/plugin/;
+
+&{/chosen} {
+	overlays {
+		k3-am67a-t3-gem-o1-i2s-mic-inmp441.kernel = "custom";
+	};
+};
+
+&main_pmx0 {
+	i2s_mic_mcasp0_pins: i2s-mic-mcasp0-pins {
+		pinctrl-single,pins = <
+			0x1a4 0x50000	/* (D25) MCASP0_ACLKX -> HAT 12, BCLK/SCK */
+			0x1a8 0x50000	/* (C26) MCASP0_AFSX  -> HAT 35, WS/LRCLK */
+			0x1a0 0x40000	/* (F23) MCASP0_AXR0  <- HAT 38, SD (dahili pull-down) */
+		>;
+	};
+};
+
+&mcasp0 {
+	status = "okay";
+	#sound-dai-cells = <0>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2s_mic_mcasp0_pins>;
+
+	op-mode = <0>;		/* MCASP_IIS_MODE */
+	tdm-slots = <2>;
+
+	/* 0: INACTIVE, 1: TX, 2: RX  ->  yalnizca AXR0 alici */
+	serial-dir = <
+		2 0 0 0
+		0 0 0 0
+		0 0 0 0
+		0 0 0 0
+	>;
+	tx-num-evt = <0>;
+	rx-num-evt = <0>;	/* 32 ile 125 ms'de bir kirpilma ve kucuk tamponda I/O hatasi oluyordu; 0 ile temiz */
+};
+
+&{/} {
+	i2s_mic_codec: i2s-mic-codec {
+		compatible = "adi,adau7002";
+		#sound-dai-cells = <0>;
+	};
+
+	i2s-mic-sound {
+		compatible = "simple-audio-card";
+		simple-audio-card,name = "INMP441-Stereo";
+		simple-audio-card,format = "i2s";
+		simple-audio-card,bitclock-master = <&i2s_mic_cpu>;
+		simple-audio-card,frame-master = <&i2s_mic_cpu>;
+
+		i2s_mic_cpu: simple-audio-card,cpu {
+			sound-dai = <&mcasp0>;
+			/* McASP saatini dahili AUXCLK'tan uretsin (harici AHCLK pini yok) */
+			system-clock-direction-out;
+			/* INMP441 her WS periyodunda 64 SCK ister: 2 slot x 32 bit */
+			dai-tdm-slot-num = <2>;
+			dai-tdm-slot-width = <32>;
+		};
+
+		simple-audio-card,codec {
+			sound-dai = <&i2s_mic_codec>;
+		};
+	};
+};

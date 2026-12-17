@@ -11,4 +11,13 @@
 # TEST_SETI üzerinde çalıştırıp CIKTI_DIZINI/sonuc.json yazar.
 set -euo pipefail
 
-python3 src/degerlendir.py --test-seti "$TEST_SETI" --sonuc "$CIKTI_DIZINI/sonuc.json"
+# T3 edgeai ortamı (onnxruntime-tidl, TIDL kütüphaneleri) varsa yükle.
+if [ -f /opt/t3-edgeai-env ]; then
+    set +u
+    # shellcheck disable=SC1091
+    source /opt/t3-edgeai-env
+    set -u
+fi
+
+python3 src/degerlendir.py --test-seti "$TEST_SETI" --sonuc "$CIKTI_DIZINI/sonuc.json" \
+    --tahminler "$CIKTI_DIZINI/tahminler.json"

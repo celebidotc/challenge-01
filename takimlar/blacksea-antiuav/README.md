@@ -26,20 +26,32 @@ Küçük drone'lar tesis, kamp alanı ya da etkinlik alanı gibi korunması gere
 
 - **T3 Gemstone O1 geliştirme kartı:** Kamera, iki yapay zekâ modeli, yön hesabı, takip ve PID.
 - **Kamera:** Raspberry Pi Camera Module v2 NoIR (Sony IMX219, 62° yatay görüş açısı), MIPI CSI ile karta bağlı. Pan-tilt düzeneğinin üstüne monte edilir.
-- **Mikrofonlar:** 2 adet INMP441 I2S MEMS mikrofon, aralarında 10–15 cm mesafe, aynı I2S hattında sol ve sağ kanal (stereo, ortak saat).
-- **Mikrofon arabirimi:** STM32 Nucleo-G4 kartı, yalnızca iki mikrofonun I2S sesini USB'ye aktaran bir ses arabirimi olarak kullanılır. Ayrıntısı aşağıda.
-- **Gimbal:** 2 adet MG90S servo (pan: alt, 180°; tilt: üst) ve SG90/MG90S uyumlu pan-tilt braketi. Servolar doğrudan T3-GEM-O1'in 5V güç hattından beslenir ve kartın PWM pinlerinden sürülür. Servo besleme hattında 470–1000 µF kondansatör.
+- **Mikrofonlar:** 2 adet INMP441 I2S MEMS mikrofon, aralarında 10–15 cm mesafe, aynı I2S hattında sol ve sağ kanal (stereo, ortak saat). Doğrudan T3-GEM-O1'in 40-pin başlığındaki McASP0 (I2S) girişine bağlıdır; ara kart yoktur.
+- **Gimbal:** 2 servo (pan: alt, tilt: üst) ve plastik pan-tilt braketi. Servolar T3-GEM-O1'in 5V hattından beslenir ve kartın PWM pinlerinden (pin 32 ve 33) sürülür. Servo besleme hattında 470–1000 µF kondansatör.
 
-### Mikrofonlar için neden STM32 kullanıldı
+### Mikrofonların bağlantısı (I2S)
 
-Bu ara kart bir tercih değil, mecburiyettir:
+Yön bulmak için iki mikrofonun aynı saatle örneklenmesi gerekir: sesin iki mikrofona varış farkı mikrosaniyeler mertebesindedir ve iki ayrı USB mikrofonun saatleri birbirinden bağımsız kayar. Bu yüzden iki INMP441, kartın McASP0 arabirimine ortak saat hattıyla bağlanır ve ALSA'da tek bir stereo ses kartı olarak görünür. Overlay kaynağı, kurulum betiği ve ayrıntılar: [`donanim/i2s-mikrofon/`](donanim/i2s-mikrofon/).
 
-- **Yön bulmak için iki mikrofonun aynı saatle örneklenmesi gerekir.** Sesin iki mikrofona ulaşma arasındaki fark mikrosaniyeler mertebesindedir. İki ayrı USB mikrofonun saatleri birbirinden bağımsız kaydığı için bu fark güvenilir ölçülemez; bu yüzden iki ayrı USB mikrofon kullanılamaz.
-- **Hazır USB mikrofon dizileri Türkiye'de bulunamadı.** İki kanalı aynı saatle veren ve Linux'ta sürücüsüz çalışan USB mikrofon dizileri (ör. ReSpeaker USB Mic Array) yurt içi satış sitelerinde bulunamadı. Bulunabilen ReSpeaker modelleri Raspberry Pi'ye özel sürücü isteyen I2S HAT'lerdi.
-- **I2S mikrofonları doğrudan T3-GEM-O1'e bağlamak doğrulanamadı.** Kullandığımız INMP441 mikrofonlar ortak saatli stereo kayıt için uygundur ama I2S arabirimiyle çalışır. T3-GEM-O1'in pin başlığında I2S (McASP) girişinin hazır ve belgelenmiş bir şekilde açılabildiğini doğrulayamadık. Teslim süresi içinde bu riski almamak için I2S sesi USB'ye aktaran bir ara kart kullandık.
-- **Elde bulunan kart kullanıldı.** STM32 Nucleo-G4'te I2S arabirimi ve USB sanal seri port (ST-LINK) hazır olduğu için ek bir parça almaya gerek kalmadı.
+| INMP441 pini | Mikrofon 1 (sol) | Mikrofon 2 (sağ) |
+|---|---|---|
+| VDD | pin 1 (3.3V) | pin 17 (3.3V) |
+| GND | GND | GND |
+| SCK | pin 12, ortak | pin 12, ortak |
+| WS | pin 35, ortak | pin 35, ortak |
+| SD | pin 38, ortak | pin 38, ortak |
+| L/R | GND | 3.3V |
 
-**STM32 hiçbir hesap yapmaz.** Yalnızca iki mikrofonun ham ses örneklerini okuyup değiştirmeden USB üzerinden T3-GEM-O1'e aktarır; işlevi bir USB ses kartınınkiyle aynıdır. Servoları sürmez, yapay zekâ modeli ya da sinyal işleme çalıştırmaz. Spektrogram, drone sesi modeli, GCC-PHAT yön hesabı, görüntü modeli, takip, PID ve servo kontrolü dahil tüm hesaplama T3-GEM-O1 üzerinde yapılır (şartname: çıkarım işlemlerinin tamamı yalnızca T3-GEM-O1 üzerinde yapılır). Jüri Heyeti'nin çalıştırdığı `degerlendir.sh` de STM32 olmadan, yalnızca `test-seti/` ile çalışır.
+```bash
+# Bir kez kurulum (kartta), ardından yeniden başlatma
+sudo bash takimlar/blacksea-antiuav/donanim/i2s-mikrofon/kurulum.sh && sudo reboot
+# Deneme kaydı: yalnızca 44100 Hz, S32_LE (24 bit veri 32 bit slotta sola dayalı); ilk ~1 s atlanır
+arecord -D hw:0,0 -c 2 -f S32_LE -r 44100 -d 5 deneme.wav
+```
+
+Overlay'i U-Boot açılışta `/boot/uEnv.txt`'den uygular. Geri dönüş: `sudo cp /boot/uEnv.txt.bak-i2s /boot/uEnv.txt`; kart açılmazsa U-Boot seri konsolunda `ums 0 mmc 0` ile eMMC'yi bilgisayara bağlayıp aynı kopyalama yapılır.
+
+Spektrogram, drone sesi modeli, GCC-PHAT yön hesabı, görüntü modeli, takip, PID ve servo kontrolü dahil tüm hesaplama T3-GEM-O1 üzerinde yapılır. Jüri Heyeti'nin çalıştırdığı `degerlendir.sh` mikrofon olmadan, yalnızca `test-seti/` ile çalışır.
 - **Hedef:** Gerçek bir drone (demo videosunda canlı uçuş).
 
 Düzenek fotoğrafı: (yapılacak: `docs/duzenek.jpg`)
@@ -53,7 +65,8 @@ Kurulum tamamlandıktan sonra uygulama internet bağlantısı olmadan çalışma
 ```bash
 # Kurulum (repo kök dizininden)
 pip install -r takimlar/blacksea-antiuav/requirements.txt
-# (yapılacak: model dosyası indirme / kurulum.sh adımları, STM32 ses aktarım yazılımının yüklenmesi)
+# (yapılacak: model dosyası indirme / kurulum.sh adımları)
+# Demo düzeneği için mikrofon kurulumu: donanim/i2s-mikrofon/kurulum.sh (yukarıya bakın)
 
 # Uygulamayı çalıştırma
 # (yapılacak: ör. sudo python3 takimlar/blacksea-antiuav/src/drone_takip.py)
@@ -68,17 +81,17 @@ Sistemde kendi eğittiğimiz iki model hızlandırıcıda çalışır.
 
 **1. Görüntü modeli: drone tespiti**
 
-- **Mimari:** (yapılacak) Hızlandırıcıya uygun küçük bir nesne dedektörü (ör. TI edgeai-tensorlab YOLOX-nano/tiny-lite), giriş boyutu kesinleşecek.
+- **Mimari:** YOLOX-tiny-lite (TI edgeai-mmdetection), 640×640 giriş. "lite" sürüm, hızlandırıcıda desteklenmeyen aktivasyonları ReLU ile değiştirir; böylece ağın tamamı C7x'te çalışır (271/271 düğüm, tek TIDL alt grafiği). 640 giriş seçildi çünkü eğitim verisinde drone'lar çok küçük: 416 girişte kutuların ~%37'si 8 pikselden küçük kalıyor.
 - **Model biçimi:** ONNX, TIDL ile AM67A (C7x) için derlenmiş.
-- **Model dosyaları:** (yapılacak) `model/` altında ya da `model/indir.txt` içindeki HuggingFace/Kaggle bağlantısı.
+- **Model dosyaları:** [`model/drone_dedektor/`](model/drone_dedektor/) (ModelMaker paketi: `model/model.onnx`, `artifacts/` TIDL derlemesi, `param.yaml`; ayrıntı ve SHA256: [`model/README.md`](model/README.md)).
 - **Görev türü:** Nesne tespiti.
-- **Başarım metriği ve gerekçesi:** (yapılacak, önerilen) **mAP@0.5.** Takip için drone'un kadrajda doğru yerde bulunması gerekir; kutunun kabaca doğru olması (IoU ≥ 0,5) servoyu doğru yöne çevirmeye yeter. Ek metrikler: precision, recall, FPS, ortalama ve p95 gecikme.
-- **Eğitim verisi:** (yapılacak) Açık drone tespit veri setleri; seçim ve lisans kontrolü sürüyor. Kendi drone'umuzun görüntüleri de eklenecek.
-- **Test verisi:** (yapılacak) `test-seti/` altında, nesne tespiti biçiminde (`siniflar.txt`, `goruntuler/`, YOLO `etiketler/`). Eğitimde hiç kullanılmamış görüntülerden oluşur.
-- **Eğitim süreci:** (yapılacak) PC'de (NVIDIA GPU, WSL2 Ubuntu 22.04) ince ayar; betikler `training/` altında.
-- **Hızlandırıcıya derleme:** (yapılacak) TI edgeai-tidl-tools ile ONNX → TIDL derlemesi.
-- **Hızlandırıcıda / CPU'da çalışan kısım:** (yapılacak) Dedektör C7x'te; kamera okuma, ön işleme, takip ve PID ARM CPU'da.
-- **Hazır model kullanıldıysa:** (yapılacak) Başlangıç ağırlıklarının kaynağı ve lisansı yazılacak.
+- **Başarım metriği ve gerekçesi:** **mAP@0.5.** Takip için drone'un kadrajda doğru yerde bulunması gerekir; kutunun kabaca doğru olması (IoU ≥ 0,5) servoyu doğru yöne çevirmeye yeter. Ek metrikler: precision, recall, FPS, ortalama ve p95 gecikme.
+- **Eğitim verisi:** [DUT Anti-UAV tespit seti](https://github.com/wangdongdut/DUT-Anti-UAV) (Apache-2.0): eğitim bölümü 5.200 RGB görüntü (1920×1080 ağırlıklı), tek sınıf (UAV → `drone`), Pascal VOC XML kutular; COCO JSON'a `training/gorsel/dut_voc2coco.py` ile çevrildi. Doğrulama: aynı setin val bölümü (2.600 görüntü). (yapılacak: DUT takip setinden seyrek kareler ek eğitim verisi olarak denenecek.)
+- **Test verisi:** `test-seti/` altında, nesne tespiti biçiminde (`siniflar.txt`, `goruntuler/`, YOLO `etiketler/`): DUT Anti-UAV **test** bölümünden (2.200 görüntü) sabit tohumla seçilen 500 görüntü. Bu bölüm eğitimde ve model seçiminde hiç kullanılmadı.
+- **Eğitim süreci:** PC'de (RTX 3050 4 GB, WSL2 Ubuntu 22.04), TI edgeai-tensorlab ModelMaker ile COCO'da önceden eğitilmiş ağırlıktan ince ayar: 50 epoch, batch 8, çok ölçekli eğitim (448–768), mosaic/mixup/HSV/yatay çevirme (YOLOX varsayılanları), ~4 saat. Ayrıntı ve kurulum notları: [`training/gorsel/README.md`](training/gorsel/README.md).
+- **Hızlandırıcıya derleme:** ModelMaker → edgeai-benchmark → TIDL 11.0 (`t3-gem-o1-edgeai 11.0` ile aynı sürüm), 8-bit nicemleme, 25 kare kalibrasyon. Kartta onnxruntime `TIDLExecutionProvider` ile çalışır (`src/dedektor.py`).
+- **Hızlandırıcıda / CPU'da çalışan kısım:** Dedektörün tamamı (NMS dahil, 271/271 düğüm) C7x'te; görüntü okuma, yeniden boyutlandırma, takip ve PID ARM CPU'da.
+- **Hazır model kullanıldıysa:** Başlangıç ağırlıkları TI'nin COCO'da eğittiği `yolox_tiny_lite_416x416_20220217_checkpoint.pth` (TI edgeai-modelzoo, BSD-3-Clause; mimari YOLOX, Apache-2.0). Drone sınıfı için tamamı kendimiz ince ayarladık.
 
 **2. Ses modeli: drone sesi sınıflandırma**
 
@@ -89,30 +102,33 @@ Sistemde kendi eğittiğimiz iki model hızlandırıcıda çalışır.
 - **Eğitim verisi:** (yapılacak) Açık drone sesi veri setleri; seçim ve lisans kontrolü sürüyor. Kendi drone'umuzun ses kayıtları da eklenecek.
 - **Test verisi:** (yapılacak) `test-seti/ses/` altında, eğitimde kullanılmamış kayıtlar.
 - **Eğitim süreci:** (yapılacak) PC'de; betikler `training/` altında.
-- **Hızlandırıcıda / CPU'da çalışan kısım:** (yapılacak) CNN C7x'te; spektrogram hesabı ve GCC-PHAT yön bulma ARM CPU'da; servo PWM üretimi de T3-GEM-O1'de; STM32 yalnızca ham sesi USB'ye aktarır.
+- **Hızlandırıcıda / CPU'da çalışan kısım:** (yapılacak) CNN C7x'te; spektrogram hesabı ve GCC-PHAT yön bulma ARM CPU'da; ses I2S ile doğrudan karta gelir; servo PWM üretimi de T3-GEM-O1'de.
 
 ## Sonuçlar
 
-(yapılacak) `olcum/calistir.py` ile `test-seti/` üzerinde elde edilen sonuçlar (`sonuc.json`).
+Görüntü modeli, kartta (T3-GEM-O1, C7x) `src/degerlendir.py` ile `test-seti/` (500 görüntü) üzerinde ölçüldü (16 Aralık 2026):
 
 | | Değer |
 |---|---|
-| Drone tespiti mAP@0.5 | (yapılacak) |
+| Drone tespiti mAP@0.5 | **0,857** |
+| mAP@0.5:0.95 | 0,378 |
+| Precision / recall (skor ≥ 0,3) | 0,812 / 0,893 |
+| Görüntü modeli FPS (C7x) | 29,6 |
+| Görüntü modeli gecikmesi ortalama / p95 (ms) | 33,8 / 35,1 |
 | Drone sesi F1 | (yapılacak) |
-| FPS | (yapılacak) |
-| Gecikme ortalama / p95 (ms) | (yapılacak) |
+
+Doğrulama bölümünde (DUT val, PC'de TIDL emülasyonu, 300 kare) aynı 8-bit derlenmiş model AP50 %95,5 verdi. Test bölümündeki düşüş, test bölümünün farklı sahne ve mesafelerden oluşmasından kaynaklanır; raporladığımız değer test setindekidir.
 
 ### Hızlandırıcı ile yalnız CPU karşılaştırması
 
-Aynı modeller, aynı test verisi ve aynı giriş boyutuyla üç farklı çalışma biçiminde ölçülmüştür. Değerler `olcum/calistir.py` ile alınacaktır.
+Aynı ONNX modeli, aynı test görüntüleri ve aynı 640×640 girişle, kartta `src/hiz_karsilastir.py` ile ölçüldü. "Model" yalnızca çıkarım çağrısıdır; "uçtan uca" 1920×1080 görüntünün CPU'da yeniden boyutlandırılması ve son işleme dahildir (dosya okuma hariç).
 
-| Çalışma biçimi | Görüntü modeli FPS | Görüntü gecikmesi ort. / p95 (ms) | Ses modeli gecikmesi ort. / p95 (ms) | Uçtan uca takip döngüsü FPS | mAP@0.5 | Ses F1 |
-|---|---|---|---|---|---|---|
-| Yalnız CPU (4× ARM Cortex-A53) | (ölçülecek) | (ölçülecek) | (ölçülecek) | (ölçülecek) | (ölçülecek) | (ölçülecek) |
-| Tek C7x hızlandırıcı çekirdeği (iki model aynı çekirdekte) | (ölçülecek) | (ölçülecek) | (ölçülecek) | (ölçülecek) | (ölçülecek) | (ölçülecek) |
-| İki C7x çekirdeği (görüntü ve ses modeli ayrı çekirdeklerde) | (ölçülecek) | (ölçülecek) | (ölçülecek) | (ölçülecek) | (ölçülecek) | (ölçülecek) |
+| Çalışma biçimi | Model gecikmesi ort. / p95 (ms) | Model FPS | Uçtan uca ort. (ms) | Uçtan uca FPS | Ölçülen kare |
+|---|---|---|---|---|---|
+| Yalnız CPU (4× ARM Cortex-A53, onnxruntime CPU) | 1489,8 / 1500,5 | 0,7 | 1499,2 | 0,7 | 30 |
+| C7x/MMA hızlandırıcı (TIDL, 8-bit) | 33,7 / 34,8 | 29,7 | 40,9 | 24,5 | 200 |
 
-(yapılacak) Sonuçların yorumu: hız kazanımı, hızlandırıcıya derlemenin (nicemleme) doğruluğa etkisi ve FPS'in takip kalitesine etkisi (yüksek FPS'te drone'un kadrajdan kaçmadan izlenmesi).
+Hızlandırıcı model çıkarımını **44 kat** hızlandırıyor. CPU'da 0,7 FPS ile drone takibi mümkün değil (drone iki kare arasında kadrajdan çıkar); C7x'te ~30 FPS takip döngüsüne yetiyor. (yapılacak: ses modeli eklendiğinde iki modelin aynı / ayrı C7x çekirdeklerinde ölçümü.)
 
 ## Demo videosu
 
