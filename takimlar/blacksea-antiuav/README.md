@@ -106,6 +106,17 @@ Sistemde kendi eğittiğimiz iki model hızlandırıcıda çalışır.
 - **Eğitim süreci:** (yapılacak) PC'de; betikler `training/` altında.
 - **Hızlandırıcıda / CPU'da çalışan kısım:** (yapılacak) CNN C7x'te; spektrogram hesabı ve GCC-PHAT yön bulma ARM CPU'da; ses I2S ile doğrudan karta gelir; servo PWM üretimi de T3-GEM-O1'de.
 
+### Veri setleri
+
+Şu anki modeller yalnızca aşağıdaki veriyle eğitildi ve test edildi. Ham veri repoda yoktur, yalnızca `test-seti/` altındaki 500 görüntü repodadır.
+
+| Veri seti | Kaynak | Boyut ve içerik | Etiket biçimi | Lisans | Nerede kullanıldı |
+|---|---|---|---|---|---|
+| DUT Anti-UAV, tespit bölümü | [github.com/wangdongdut/DUT-Anti-UAV](https://github.com/wangdongdut/DUT-Anti-UAV) | 10.000 RGB görüntü (5.200 eğitim, 2.600 doğrulama, 2.200 test), çoğu 1920×1080. Dış mekânda gökyüzü, bina ve ağaç önünde farklı boy ve uzaklıkta drone'lar. Tek sınıf (UAV). | Pascal VOC XML kutular. Eğitim için COCO JSON'a, test seti için YOLO biçimine çevrildi (`training/gorsel/dut_voc2coco.py`). | Apache-2.0 | Eğitim: train bölümü. Model seçimi: val bölümü. `test-seti/`: test bölümünden sabit tohumla 500 görüntü. |
+
+- **Ses modeli verisi:** henüz yok (ses modeli yapılacak). Planlanan kaynaklar ses modeli eklendiğinde bu tabloya eklenecek.
+- **Bilerek kullanılmayan set:** Al-Emadi DroneAudioDataset. Lisansı drone tespiti ve takibini içeren güvenlik amaçlı kullanımı ve yeniden dağıtımı yasaklıyor.
+
 ## Sonuçlar
 
 Görüntü modeli, kartta (T3-GEM-O1, C7x) `src/degerlendir.py` ile `test-seti/` (500 görüntü) üzerinde ölçüldü (16 Aralık 2026):
@@ -189,4 +200,8 @@ Claude (Anthropic): araştırma, planlama, donanım seçimi, repo kurulumu ve ko
 - **Üyeler:** (yapılacak: GitHub kullanıcı adları)
 - **Danışman:** (yapılacak: var / yok; lise takımları için zorunludur)
 - **Lisans:** Bu repodaki çalışmalar referans repodaki lisans koşullarına tabidir; [LICENSE](LICENSE) dosyasına bakın.
-- **Üçüncü taraf model, veri seti ve kütüphaneler:** (yapılacak: adı, kaynağı, lisansı)
+- **Üçüncü taraf model, veri seti ve kütüphaneler:**
+  - DUT Anti-UAV tespit seti, Apache-2.0 (ayrıntı: "Veri setleri" bölümü).
+  - YOLOX mimarisi, Apache-2.0.
+  - TI edgeai-modelzoo `yolox_tiny_lite` COCO başlangıç ağırlıkları, BSD-3-Clause.
+  - Kartta: TI onnxruntime (`TIDLExecutionProvider`), NumPy ve OpenCV. Bunlar referans ortamda (t3-gem-o1-edgeai) hazır gelir.
