@@ -14,11 +14,10 @@ Planlanan dosyalar:
 | `ses_yon_servo.py` | Canlı deneme: `arecord` ile mikrofonları okur, pan servosunu sesin yönüne çevirir |
 | `ses.py` (yapılacak) | Log-mel spektrogram ve drone sesi modeli |
 | `gimbal.py` (yapılacak) | Görüntüdeki kutuya göre PID ile pan-tilt takibi |
-| `firmware/stm32/` (yapılacak) | STM32 Nucleo-G4 yazılımı: I2S ile iki INMP441'den ham ses okuma ve USB sanal seri port üzerinden T3'e aktarma (hesap yapmaz) |
 
 ## Ses yönü ile pan servosu (`ses_yon_servo.py`)
 
-Mikrofonlar: iki INMP441, ALSA `hw:0,0`, stereo S32_LE 44100 Hz (24 bit veri üst bitlerde).
+Mikrofonlar: iki INMP441, doğrudan kartın I2S (McASP0) hattında (kurulum: `../donanim/i2s-mikrofon/`), ALSA `hw:0,0`, stereo S32_LE 44100 Hz (24 bit veri üst bitlerde).
 Kartta doğrulanan kanal düzeni: kanal 0 fiziksel olarak SAĞDAKİ, kanal 1 SOLDAKİ mikrofon;
 kanal 1 yaklaşık %30 daha kısık. Betiğin varsayılanları buna göredir (kanal takası açık,
 `--kazanc1 1.43`). Açı kuralı: 0° tam ön, pozitif açı sağ.
