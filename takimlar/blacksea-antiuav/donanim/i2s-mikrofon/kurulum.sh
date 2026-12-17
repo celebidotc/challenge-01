@@ -45,9 +45,9 @@ apt-get install -y \
     "kernel-module-snd-soc-simple-card-$KVER" \
     "kernel-module-snd-soc-simple-card-utils-$KVER" \
     "kernel-module-snd-soc-adau7002-$KVER" \
-    "kernel-module-ti-udma-$KVER" \
-    "kernel-module-ti-edma-$KVER" \
-    "kernel-module-ti-sdma-$KVER" \
+    "kernel-module-snd-soc-ti-udma-$KVER" \
+    "kernel-module-snd-soc-ti-edma-$KVER" \
+    "kernel-module-snd-soc-ti-sdma-$KVER" \
     "kernel-module-snd-pcm-dmaengine-$KVER" \
     "kernel-module-snd-soc-core-$KVER"
 

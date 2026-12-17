@@ -15,18 +15,21 @@ Kartta denendi: T3 Gemstone O1, Ubuntu 22.04.5, çekirdek 6.12.24-ti (Aralık 20
 
 40-pin numaraları Raspberry Pi ile aynıdır.
 
-| INMP441 pini | Mikrofon 1 (sol kanal) | Mikrofon 2 (sağ kanal) |
+| INMP441 pini | Mikrofon 1 (ALSA kanal 0) | Mikrofon 2 (ALSA kanal 1) |
 |---|---|---|
 | VDD | pin 1 (3.3V) | pin 17 (3.3V) |
 | GND | GND (ör. pin 9) | GND (ör. pin 14) |
 | SCK | pin 12 (GPIO18, MCASP0_ACLKX), ortak | pin 12, ortak |
 | WS | pin 35 (GPIO19, MCASP0_AFSX), ortak | pin 35, ortak |
 | SD | pin 38 (GPIO20, MCASP0_AXR0), ortak | pin 38, ortak |
-| L/R | GND | 3.3V |
+| L/R | GND | 3.3V (düzenekte modülün kendi VDD pinine kısa kabloyla bağlı) |
+| 16 Aralık testindeki yeri | **sağdaki** mikrofon | **soldaki** mikrofon |
 
 - VDD'yi **5V'a bağlamayın.**
 - İki mikrofonun SD çıkışı aynı pin 38'e bağlanır. Her mikrofon yalnızca kendi kanalının yarı
   periyodunda veri gönderir; L/R pini hangi kanal olduğunu belirler, boşta bırakılmamalıdır.
+- 3.3V pinleri (1 ve 17) doluysa L/R için ayrı pin gerekmez: mikrofon 2'nin L/R pinini aynı
+  modülün VDD pinine bağlamak yeterlidir.
 - Kabloları kısa tutun (15 cm'nin altı). Servo pinlerine (32, 33) ve seri konsola (8, 10)
   dokunulmaz.
 
@@ -82,3 +85,21 @@ arecord -D hw:0,0 -c 2 -f S32_LE -r 44100 -d 5 deneme.wav     # 5 saniyelik ster
 Overlay'de McASP FIFO eşikleri (`tx-num-evt`, `rx-num-evt`) `0` olarak ayarlıdır. `32` ile
 kayıtta her 125 ms'de bir bozulma oluyordu ve küçük tamponla `arecord` I/O hatası veriyordu.
 `0` ile kayıt temizdir.
+
+## Kartta yapılan ölçümler (16 Aralık 2026)
+
+- **Kanal eşleşmesi doğrulandı:** Mikrofonlara sırayla dokunularak ölçüldü. Kanal 0 = mikrofon 1
+  (L/R=GND, fiziksel olarak sağda). Kanal 1 = mikrofon 2 (L/R=3.3V, fiziksel olarak solda). ALSA
+  kanal sırası fiziksel sol-sağ sırasının tersidir. Ses yönü kodu (`src/ses_yon.py`) bu yüzden
+  varsayılan olarak kanalları takas eder (`kanal_takas=True`). Mikrofonlar düzenekte yer
+  değiştirirse bu test tekrarlanmalıdır.
+- **Kanal seviyeleri farklı:** Aynı ses kaynağında kanal 1, kanal 0'dan yaklaşık %25-35 düşük
+  çıktı. Kod kanal 1'e varsayılan olarak `1.43` kazanç uygular. Yeniden ölçmek için:
+  `python3 takimlar/blacksea-antiuav/src/ses_yon_servo.py --kazanc-olc 5`.
+- **Uzaktan duyma (kapalı oda, telefondan orta seste drone sesi):** Sessizlikte RMS yaklaşık 850
+  çıktı (24 bit ölçekte). Drone sesi 1 m'de 5-7 bin, 3 m'de 3,4-5 bin, 5 m'de 3,3-4,9 bin
+  çıktı. 5 m'de bile sinyal sessizliğin 4-6 katı. Odadaki yansımalar seviyeyi taşıdığı için
+  açık havada daha düşük olması beklenir. Gerçek drone ile açık havada henüz denenmedi.
+- **Mikrofonlar arası mesafe henüz cetvelle ölçülmedi.** Kod 12 cm varsayıyor
+  (`mik_arasi_m = 0.12`). Ölçülen değer koda girilmelidir, çünkü yön açısı doğrudan bu değere
+  bağlıdır.
