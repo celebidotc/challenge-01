@@ -9,6 +9,43 @@ Planlanan dosyalar:
 | `degerlendir.py` | `test-seti/` üzerinde metrikleri ölçüp `sonuc.json` yazar (`degerlendir.sh` çağırır) |
 | `drone_takip.py` (yapılacak) | Canlı uygulama: kamera, ses, iki model, takip ve gimbal kontrolü |
 | `kamera.py` (yapılacak) | CSI kameradan görüntü okuma, ayrı thread, yalnızca en son kare |
-| `ses.py` (yapılacak) | STM32'den gelen stereo sesi okuma, log-mel spektrogram, GCC-PHAT ile yön bulma |
-| `gimbal.py` (yapılacak) | Hedef açıları PID ile hesaplayıp servoları T3-GEM-O1'in PWM pinlerinden sürme |
-| `firmware/stm32/` (yapılacak) | STM32 Nucleo-G4 yazılımı: I2S ile iki INMP441'den ham ses okuma ve USB sanal seri port üzerinden T3'e aktarma (hesap yapmaz) |
+| `ses_yon.py` | Stereo sesten GCC-PHAT ile yön bulma (kanal takası, kazanç eşitleme, sessizlik eşiği), açı yumuşatma ve açıyı pan servo komutuna çevirme. Yalnızca numpy, donanımdan bağımsız |
+| `servo_pwm.py` | Servoları sysfs PWM ile sürme. Pan: HAT pin 33 (EPWM1 kanal B). Pin 32 arızalı |
+| `ses_yon_servo.py` | Canlı deneme: `arecord` ile mikrofonları okur, pan servosunu sesin yönüne çevirir |
+| `ses.py` (yapılacak) | Log-mel spektrogram ve drone sesi modeli |
+| `gimbal.py` (yapılacak) | Görüntüdeki kutuya göre PID ile pan-tilt takibi |
+
+## Ses yönü ile pan servosu (`ses_yon_servo.py`)
+
+Mikrofonlar: iki INMP441, doğrudan kartın I2S (McASP0) hattında (kurulum: `../donanim/i2s-mikrofon/`), ALSA `hw:0,0`, stereo S32_LE 44100 Hz (24 bit veri üst bitlerde).
+Kartta doğrulanan kanal düzeni: kanal 0 fiziksel olarak SAĞDAKİ, kanal 1 SOLDAKİ mikrofon;
+kanal 1 yaklaşık %30 daha kısık. Betiğin varsayılanları buna göredir (kanal takası açık,
+`--kazanc1 1.43`). Açı kuralı: 0° tam ön, pozitif açı sağ.
+
+```bash
+# Servo olmadan açıları izle (ilk 1 saniye ortam sessiz olmalı: gürültü tabanı ölçülür)
+python3 takimlar/blacksea-antiuav/src/ses_yon_servo.py --kuru
+
+# Pan servosu pin 33'te (sysfs PWM root ister)
+sudo python3 takimlar/blacksea-antiuav/src/ses_yon_servo.py --mik-arasi-cm 12
+
+# Kanal kazancını ölç: ses kaynağını iki mikrofonun tam ortasının önüne koy
+python3 takimlar/blacksea-antiuav/src/ses_yon_servo.py --kazanc-olc 5
+```
+
+Sık kullanılan ayarlar:
+
+- `--mik-arasi-cm`: iki mikrofonun merkezleri arası, cetvelle ölçüp girin (varsayılan 12).
+- `--ters`: servo sesin tersi yöne dönüyorsa.
+- `--mod goreli`: mikrofonlar kamerayla birlikte dönüyorsa (varsayılan `mutlak`: mikrofonlar sabit).
+- `--esik`: sessizlik eşiği, gürültü tabanının katı (varsayılan 2.5; oda denemesinde drone sesi 5 m'de 4-6x idi).
+- `--tilt-pin`, `--tilt-aci`: ikinci servo takılınca. İki mikrofon yalnızca yatay yön verdiği için tilt sabit açıda tutulur.
+- `--csv log.csv`: her bloğun seviye, güven ve açısını kaydeder. `--wav kayit.wav`: canlı yerine kayıttan oynatır.
+
+İki mikrofonlu dizi önü ve arkayı ayırt edemez; arkadan gelen ses öndeki ayna açısında görünür.
+
+Testler (donanım gerekmez, sentetik stereo sinyallerle):
+
+```bash
+python3 -m pytest takimlar/blacksea-antiuav/tests -q
+```
