@@ -27,13 +27,14 @@ Küçük drone'lar tesis, kamp alanı ya da etkinlik alanı gibi korunması gere
 - **T3 Gemstone O1 geliştirme kartı:** Kamera, iki yapay zekâ modeli, yön hesabı, takip ve PID.
 - **Kamera:** Raspberry Pi Camera Module v2 NoIR (Sony IMX219, 62° yatay görüş açısı), MIPI CSI ile karta bağlı. Pan-tilt düzeneğinin üstüne monte edilir.
 - **Mikrofonlar:** 2 adet INMP441 I2S MEMS mikrofon, aralarında 10–15 cm mesafe, aynı I2S hattında sol ve sağ kanal (stereo, ortak saat). Doğrudan T3-GEM-O1'in 40-pin başlığındaki McASP0 (I2S) girişine bağlıdır; ara kart yoktur.
-- **Gimbal:** 2 servo (pan: alt, tilt: üst) ve plastik pan-tilt braketi. Servolar T3-GEM-O1'in 5V hattından beslenir ve kartın PWM pinlerinden (pin 32 ve 33) sürülür. Servo besleme hattında 470–1000 µF kondansatör.
+- **Gimbal:** 2 servo (pan: alt, tilt: üst) ve plastik pan-tilt braketi. Servolar T3-GEM-O1'in 5V hattından beslenir ve kartın PWM pinlerinden sürülür: pan pin 33 (EPWM1), tilt pin 32 (ECAP0). Kalibrasyon sınırları [`src/README.md`](src/README.md) içinde. Servo besleme hattında 470–1000 µF kondansatör.
+- **Hedef:** Gerçek bir drone (demo videosunda canlı uçuş).
 
 ### Mikrofonların bağlantısı (I2S)
 
 Yön bulmak için iki mikrofonun aynı saatle örneklenmesi gerekir: sesin iki mikrofona varış farkı mikrosaniyeler mertebesindedir ve iki ayrı USB mikrofonun saatleri birbirinden bağımsız kayar. Bu yüzden iki INMP441, kartın McASP0 arabirimine ortak saat hattıyla bağlanır ve ALSA'da tek bir stereo ses kartı olarak görünür. Overlay kaynağı, kurulum betiği ve ayrıntılar: [`donanim/i2s-mikrofon/`](donanim/i2s-mikrofon/).
 
-| INMP441 pini | Mikrofon 1 (sol) | Mikrofon 2 (sağ) |
+| INMP441 pini | Mikrofon 1 (ALSA kanal 0, düzenekte sağdaki) | Mikrofon 2 (ALSA kanal 1, düzenekte soldaki) |
 |---|---|---|
 | VDD | pin 1 (3.3V) | pin 17 (3.3V) |
 | GND | GND | GND |
@@ -41,6 +42,8 @@ Yön bulmak için iki mikrofonun aynı saatle örneklenmesi gerekir: sesin iki m
 | WS | pin 35, ortak | pin 35, ortak |
 | SD | pin 38, ortak | pin 38, ortak |
 | L/R | GND | 3.3V |
+
+Kanal sırası fiziksel sol-sağ sırasının tersidir. Ses yönü kodu bunu kanal takasıyla düzeltir ve kanal 1'e 1.43 kazanç uygular. Kartta yapılan ölçümler: [`donanim/i2s-mikrofon/README.md`](donanim/i2s-mikrofon/README.md).
 
 ```bash
 # Bir kez kurulum (kartta), ardından yeniden başlatma
@@ -52,7 +55,6 @@ arecord -D hw:0,0 -c 2 -f S32_LE -r 44100 -d 5 deneme.wav
 Overlay'i U-Boot açılışta `/boot/uEnv.txt`'den uygular. Geri dönüş: `sudo cp /boot/uEnv.txt.bak-i2s /boot/uEnv.txt`; kart açılmazsa U-Boot seri konsolunda `ums 0 mmc 0` ile eMMC'yi bilgisayara bağlayıp aynı kopyalama yapılır.
 
 Spektrogram, drone sesi modeli, GCC-PHAT yön hesabı, görüntü modeli, takip, PID ve servo kontrolü dahil tüm hesaplama T3-GEM-O1 üzerinde yapılır. Jüri Heyeti'nin çalıştırdığı `degerlendir.sh` mikrofon olmadan, yalnızca `test-seti/` ile çalışır.
-- **Hedef:** Gerçek bir drone (demo videosunda canlı uçuş).
 
 Düzenek fotoğrafı: (yapılacak: `docs/duzenek.jpg`)
 
@@ -103,6 +105,17 @@ Sistemde kendi eğittiğimiz iki model hızlandırıcıda çalışır.
 - **Test verisi:** (yapılacak) `test-seti/ses/` altında, eğitimde kullanılmamış kayıtlar.
 - **Eğitim süreci:** (yapılacak) PC'de; betikler `training/` altında.
 - **Hızlandırıcıda / CPU'da çalışan kısım:** (yapılacak) CNN C7x'te; spektrogram hesabı ve GCC-PHAT yön bulma ARM CPU'da; ses I2S ile doğrudan karta gelir; servo PWM üretimi de T3-GEM-O1'de.
+
+### Veri setleri
+
+Şu anki modeller yalnızca aşağıdaki veriyle eğitildi ve test edildi. Ham veri repoda yoktur, yalnızca `test-seti/` altındaki 500 görüntü repodadır.
+
+| Veri seti | Kaynak | Boyut ve içerik | Etiket biçimi | Lisans | Nerede kullanıldı |
+|---|---|---|---|---|---|
+| DUT Anti-UAV, tespit bölümü | [github.com/wangdongdut/DUT-Anti-UAV](https://github.com/wangdongdut/DUT-Anti-UAV) | 10.000 RGB görüntü (5.200 eğitim, 2.600 doğrulama, 2.200 test), çoğu 1920×1080. Dış mekânda gökyüzü, bina ve ağaç önünde farklı boy ve uzaklıkta drone'lar. Tek sınıf (UAV). | Pascal VOC XML kutular. Eğitim için COCO JSON'a, test seti için YOLO biçimine çevrildi (`training/gorsel/dut_voc2coco.py`). | Apache-2.0 | Eğitim: train bölümü. Model seçimi: val bölümü. `test-seti/`: test bölümünden sabit tohumla 500 görüntü. |
+
+- **Ses modeli verisi:** henüz yok (ses modeli yapılacak). Planlanan kaynaklar ses modeli eklendiğinde bu tabloya eklenecek.
+- **Bilerek kullanılmayan set:** Al-Emadi DroneAudioDataset. Lisansı drone tespiti ve takibini içeren güvenlik amaçlı kullanımı ve yeniden dağıtımı yasaklıyor.
 
 ## Sonuçlar
 
@@ -187,4 +200,8 @@ Claude (Anthropic): araştırma, planlama, donanım seçimi, repo kurulumu ve ko
 - **Üyeler:** (yapılacak: GitHub kullanıcı adları)
 - **Danışman:** (yapılacak: var / yok; lise takımları için zorunludur)
 - **Lisans:** Bu repodaki çalışmalar referans repodaki lisans koşullarına tabidir; [LICENSE](LICENSE) dosyasına bakın.
-- **Üçüncü taraf model, veri seti ve kütüphaneler:** (yapılacak: adı, kaynağı, lisansı)
+- **Üçüncü taraf model, veri seti ve kütüphaneler:**
+  - DUT Anti-UAV tespit seti, Apache-2.0 (ayrıntı: "Veri setleri" bölümü).
+  - YOLOX mimarisi, Apache-2.0.
+  - TI edgeai-modelzoo `yolox_tiny_lite` COCO başlangıç ağırlıkları, BSD-3-Clause.
+  - Kartta: TI onnxruntime (`TIDLExecutionProvider`), NumPy ve OpenCV. Bunlar referans ortamda (t3-gem-o1-edgeai) hazır gelir.
