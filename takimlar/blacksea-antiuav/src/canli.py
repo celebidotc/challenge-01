@@ -2,8 +2,9 @@
 """IMX219 kamerasından canlı drone tespiti (kartta, sudo ile).
 
 Görüntü yolu tamamen donanımda: kamera (CSI) -> ISP (tiovxisp, Bayer -> NV12) -> donanım ölçekleyici
-(tiovxmultiscaler, 1920x1080 -> 640x360) -> appsink. CPU'da yalnızca küçük NV12 -> BGR dönüşümü ve
-son işleme kalır; model C7x'te çalışır.
+(tiovxmultiscaler, 1920x1080 -> 640x360) -> videoconvert (NV12 -> BGR, 640x360) -> appsink. CPU'da yalnızca
+küçük renk dönüşümü ve son işleme kalır; model C7x'te çalışır. (Renk dönüşümünü GStreamer'a bıraktık: NV12
+düzlemleri arasında donanım hizalama boşluğu olabildiği için elle dönüşüm renkleri bozuyordu.)
 
 --yayin PORT verilirse kutular çizilmiş canlı görüntü bilgisayardan tarayıcıyla izlenebilir:
 http://192.168.7.2:PORT  (MJPEG akışı, ek program gerekmez).
@@ -42,6 +43,7 @@ def boru_hatti(cihaz, alt_cihaz, w, h):
         f"tiovxisp sink_0::device={alt_cihaz} sensor-name=SENSOR_SONY_IMX219_RPI "
         f"dcc-isp-file={DCC}/dcc_viss_1920x1080.bin sink_0::dcc-2a-file={DCC}/dcc_2a_1920x1080.bin format-msb=7 ! "
         f"video/x-raw,format=NV12 ! tiovxmultiscaler ! video/x-raw,format=NV12,width={w},height={h} ! "
+        f"videoconvert ! video/x-raw,format=BGR ! "
         f"appsink name=cikis max-buffers=1 drop=true sync=false"
     )
 
@@ -55,10 +57,10 @@ def kare_al(appsink, w, h):
     if not ok:
         return None
     try:
+        # BGR, 640x360. Satır sonu hizalama (stride) olabilir: satır uzunluğunu tampon boyundan bul.
         veri = np.frombuffer(harita.data, np.uint8)
-        satir = len(veri) // (h * 3 // 2)  # donanım satır hizalaması (stride) olabilir
-        yuv = veri[: satir * h * 3 // 2].reshape(h * 3 // 2, satir)[:, :w]
-        return cv2.cvtColor(np.ascontiguousarray(yuv), cv2.COLOR_YUV2BGR_NV12)
+        satir = len(veri) // h
+        return veri[: satir * h].reshape(h, satir)[:, : w * 3].reshape(h, w, 3).copy()
     finally:
         tampon.unmap(harita)
 
