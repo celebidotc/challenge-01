@@ -184,12 +184,15 @@ def main():
                 son_yaz = time.time()
     except KeyboardInterrupt:
         pass
-    finally:
-        hat.set_state(Gst.State.NULL)
     gecen = time.time() - bas
     if n:
         print(f"\n\n{n} kare, {gecen:.1f} sn, ortalama {n / gecen:.1f} FPS (uçtan uca), "
-              f"model ort. {np.mean(sureler):.1f} ms, tespit olan kare: {n_tespit}")
+              f"model ort. {np.mean(sureler):.1f} ms, tespit olan kare: {n_tespit}", flush=True)
+    # tiovx elemanları kapanışta (NULL durumuna geçerken) takılabiliyor: kapanışı en fazla 3 sn bekle,
+    # sonra süreci doğrudan bitir (tüm çıktılar yazıldı).
+    threading.Thread(target=lambda: hat.set_state(Gst.State.NULL), daemon=True).start()
+    time.sleep(3)
+    os._exit(0)
 
 
 if __name__ == "__main__":
