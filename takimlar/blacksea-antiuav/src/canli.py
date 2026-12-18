@@ -4,7 +4,7 @@
 Görüntü yolu tamamen donanımda: kamera (CSI) -> ISP (tiovxisp, Bayer -> NV12) -> donanım ölçekleyici
 (tiovxmultiscaler, 1920x1080 -> 640x360) -> videoconvert (NV12 -> BGR, 640x360) -> appsink. CPU'da yalnızca
 küçük renk dönüşümü ve son işleme kalır; model C7x'te çalışır. (Renk dönüşümünü GStreamer'a bıraktık: NV12
-düzlemleri arasında donanım hizalama boşluğu olabildiği için elle dönüşüm renkleri bozuyordu.)
+düzlemleri arasında donanım hizalama boşluğu olabilir; elle dönüşüm bu durumda renkleri bozar.)
 
 --yayin PORT verilirse kutular çizilmiş canlı görüntü bilgisayardan tarayıcıyla izlenebilir:
 http://192.168.7.2:PORT  (MJPEG akışı, ek program gerekmez).
