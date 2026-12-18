@@ -4,7 +4,7 @@
 # On kosul (bir kez): yolox_tiny tabanini 640 test / 448-768 egitim olcegine cevir:
 #   sed -i 's/random_size_range=(320, 640)/random_size_range=(448, 768)/; s/scale=(416, 416)/scale=(640, 640)/' \
 #       ~/edgeai-tensorlab/edgeai-mmdetection/configs/yolox/yolox_tiny_8xb8-300e_coco.py
-# Ek on kosul: derleme kalibrasyonu 640 (training/gorsel/README.md "Bilinen sorun").
+# Not: paketteki param.yaml 416 yazsa da kalibrasyon 640 ile yapilir (training/gorsel/README.md "param.yaml icindeki 416").
 # Veri klasoru:
 #   python3 video_kare_cikar.py kare_dizisi <takip_img_kok> ~/veri/dut_takip_kare --gt-kok ~/veri/dut_takip/gt --adim 5
 #   python3 modelmaker_veri_hazirla.py --proje ~/edgeai-tensorlab/edgeai-modelmaker/data/projects/dut_drone_takip \
