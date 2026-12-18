@@ -16,6 +16,11 @@
 | Drone yok | MUSAN ([openslr.org/17](https://openslr.org/17)): `noise` (≈6 saat; rüzgâr, yağmur, araba rölantisi, gök gürültüsü, ayak sesi, hayvan sesleri, teknik sesler) tamamı; `speech` ve `music` bölüm başına sınırlı (eğitim 4 saat, doğrulama ve test 0,5'er saat). | CC BY 4.0 / kamu malı |
 | Drone yok | Speech Commands v0.02 `_background_noise_` (6 dosya, ≈5 dk) | CC BY 4.0 |
 
+**DDL arşivinde kullanılmayan dosyalar** (PC'de bütün dosyaların başlığı okunarak sayıldı):
+- 3.945 boş dosya (yalnızca 44 baytlık WAV başlığı) ve 100 ms olmayan ~20 dosya. Uzun olanlar (ör. T012'de 79,8 sn'lik tek dosya) oturumun ortasında duruyor ama süreleri oturum sonundaki boş dosya sayısıyla örtüşüyor; yani zamanları ve hangi mesafeye ait oldukları belirsiz. Bu yüzden kullanılmadı.
+- İrtifası 5 m ve altında ya da okunamayan 184 dosya (yalnızca `290321-T005`, kalkış/iniş): drone yerdeyken motorun çalıştığı garanti olmadığı için "drone var" etiketi şüpheli.
+- Atlanan bir dosyada kayıt bölünür; iki yanı birleştirilmez, araya ses eklenmez. Kalan: 57.953 dosya (≈1,6 saat).
+
 **DDL'de drone'suz kayıt yoktur** (arşivdeki bütün dosya adları `MINI` ya da `PRO4`; PC'de sayılarak doğrulandı). Bu yüzden "drone yok" sınıfı başka kaynaklardan gelir. Bu, modelin drone sesi yerine kayıt düzeneğini (mikrofon, ortam) öğrenmesi riskini doğurur. Alınan önlemler:
 
 - Drone kayıtlarının %70'ine de MUSAN'dan drone'suz ses (-5 ile 20 dB SNR) karıştırılır; drone'suz örneklerin %30'u da iki drone'suz sesin karışımıdır. Böylece aynı gürültüler iki sınıfta da bulunur.

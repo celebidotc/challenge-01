@@ -18,6 +18,7 @@ Bölme kuralları (test verisi eğitimde ve model seçiminde hiç kullanılmaz):
   * MUSAN ve Speech Commands dosya bazında, dosya yolunun MD5 özetine göre bölünür (sabit, tohumsuz).
 """
 import argparse
+import collections
 import glob
 import hashlib
 import json
@@ -88,32 +89,57 @@ def ddl_hazirla(kok, cikti, manifest):
     if bilinmeyen:
         sys.exit(f"HATA: bölmede adı geçen oturum(lar) bulunamadı: {sorted(bilinmeyen)}")
     toplam = {"egitim": 0.0, "dogrulama": 0.0, "test": 0.0}
+    toplam_atlanan = collections.Counter()
+    for eski in glob.glob(os.path.join(cikti, "ddl", "*.npy")):    # önceki (yarım) çalıştırmanın çıktıları
+        os.remove(eski)
     for oi, otr in enumerate(oturumlar):
         bolum = "dogrulama" if otr in DDL_DOGRULAMA else ("test" if otr in DDL_TEST else "egitim")
-        kayitlar = []
+        kayitlar, atlanan = [], collections.Counter()
         for f in os.listdir(os.path.join(kok, otr)):
             m = DDL_DESEN.match(f)
             if not m:
                 sys.exit(f"HATA: dosya adı beklenen biçimde değil: {otr}/{f}")
             if m.group(7) != "R":
                 sys.exit(f"HATA: gerçek kayıt beklenirken sentetik dosya: {otr}/{f}")
+            with wave.open(os.path.join(kok, otr, f), "rb") as w:
+                bicim = (w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes())
             try:
-                menzil = int(m.group(4))
+                menzil, irtifa = int(m.group(4)), int(m.group(5))
             except ValueError:
-                menzil = -1
-            kayitlar.append((int(m.group(9)), m.group(2), menzil, f))
+                menzil, irtifa = -1, -1
+            # Atlanan dosyalar (arşivde doğrulandı, bkz. README):
+            #  * 100 ms / 96 kHz / 8 kanal / 32 bit olmayanlar: 3.945 boş (yalnız başlık) dosya ve ~20 adet
+            #    uzun ya da kısa dosya. Uzun dosyaların oturum içindeki zamanı belirsiz.
+            #  * İrtifası 5 m ve altı ya da okunamayan (eksi) dosyalar: drone yerde / kalkış-iniş;
+            #    motorun çalıştığı garanti değil, "drone var" etiketi şüpheli.
+            if bicim != (96000, 8, 4, 9600):
+                neden = "bos" if bicim[3] == 0 else "uzunluk_100ms_degil"
+            elif irtifa <= 5:
+                neden = "irtifa_5m_alti"
+            else:
+                neden = None
+            if neden:
+                atlanan[neden] += 1
+            kayitlar.append((int(m.group(9)), m.group(2), menzil, f, neden))
         kayitlar.sort()
         modeller = sorted({k[1] for k in kayitlar})
         if len(modeller) != 1:
             sys.exit(f"HATA: {otr} oturumunda birden fazla drone modeli var: {modeller}")
-        # Sıra numarası kesintisiz olan parçaları birleştir; boşlukta yeni parça başlat.
-        parcalar, simdiki = [], [kayitlar[0]]
-        for onceki, k in zip(kayitlar, kayitlar[1:]):
-            if k[0] - onceki[0] != 1:
-                parcalar.append(simdiki)
+        for k, v in atlanan.items():
+            toplam_atlanan[k] += v
+        # Sıra numarası kesintisiz ve dosyaları geçerli olan parçaları birleştir; sıra boşluğunda ya da
+        # atlanan bir dosyada kayıt bölünür (araya ses eklenmez, iki yanı birleştirilmez).
+        parcalar, simdiki, onceki_sira = [], [], None
+        for k in kayitlar:
+            if k[4] is not None or (onceki_sira is not None and k[0] - onceki_sira != 1):
+                if simdiki:
+                    parcalar.append(simdiki)
                 simdiki = []
-            simdiki.append(k)
-        parcalar.append(simdiki)
+            if k[4] is None:
+                simdiki.append(k)
+            onceki_sira = k[0]
+        if simdiki:
+            parcalar.append(simdiki)
         for pi, parca in enumerate(parcalar):
             # Bellek için (WSL'de ~3 GB): parça BLOK (300) dosyalık bloklar halinde okunur, her blok iki
             # yanındaki birer dosyayla (100 ms) birlikte yeniden örneklenir ve kenarlar atılır.
@@ -129,8 +155,6 @@ def ddl_hazirla(kok, cikti, manifest):
                 for j in range(a0, a1):
                     f = parca[j][3]
                     with wave.open(os.path.join(kok, otr, f), "rb") as w:
-                        if (w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes()) != (96000, 8, 4, 9600):
-                            sys.exit(f"HATA: {otr}/{f} beklenen 96 kHz, 8 kanal, 32 bit, 9600 örnek değil")
                         ham[(j - a0) * 9600:(j - a0 + 1) * 9600] = np.frombuffer(w.readframes(9600), dtype="<i4").reshape(9600, 8)
                 for c in range(8):
                     y = yeniden_ornekle(ham[:, c].astype(np.float32) / 2147483648.0, 96000)
@@ -147,8 +171,9 @@ def ddl_hazirla(kok, cikti, manifest):
                                     "menzil_min": int(min(k[2] for k in parca)),
                                     "menzil_max": int(max(k[2] for k in parca))})
         print(f"[DDL {oi + 1}/{len(oturumlar)}] {otr} {modeller[0]} {bolum}: {len(kayitlar)} dosya, "
-              f"{len(parcalar)} parça", flush=True)
-    print("DDL süre (sn):", {k: round(v) for k, v in toplam.items()}, flush=True)
+              f"{sum(len(p) for p in parcalar)} kullanıldı, {len(parcalar)} parça, atlanan {dict(atlanan)}", flush=True)
+    print("DDL süre (sn):", {k: round(v) for k, v in toplam.items()}, "| atlanan dosya:", dict(toplam_atlanan), flush=True)
+    manifest["ddl_atlanan"] = dict(toplam_atlanan)
 
 
 def negatif_hazirla(kategori_dosyalari, cikti, manifest):
