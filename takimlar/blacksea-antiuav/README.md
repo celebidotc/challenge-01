@@ -101,7 +101,7 @@ Sistemde kendi eğittiğimiz iki model hızlandırıcıda çalışır.
 - **Model biçimi:** ONNX, TIDL ile AM67A (C7x) için derlenmiş.
 - **Görev türü:** Ses sınıflandırma (drone sesi var / yok).
 - **Başarım metriği ve gerekçesi:** (yapılacak, önerilen) **Doğruluk ve F1.** Ses modeli kamerayı yönlendirme kararını verir; yanlış alarm kamerayı boşa çevirir, kaçırma ise drone'u fark etmemek demektir. F1 ikisini birlikte ölçer.
-- **Eğitim verisi:** (yapılacak) Açık drone sesi veri setleri; seçim ve lisans kontrolü sürüyor. Kendi drone'umuzun ses kayıtları da eklenecek.
+- **Eğitim verisi:** DDL gerçek drone ses kayıtları (CC BY 4.0, ayrıntı ve atıf "Veri setleri" tablosunda). Kendi drone'umuzun INMP441 kayıtları alındığında eklenecek.
 - **Test verisi:** (yapılacak) `test-seti/ses/` altında, eğitimde kullanılmamış kayıtlar.
 - **Eğitim süreci:** (yapılacak) PC'de; betikler `training/` altında.
 - **Hızlandırıcıda / CPU'da çalışan kısım:** (yapılacak) CNN C7x'te; spektrogram hesabı ve GCC-PHAT yön bulma ARM CPU'da; ses I2S ile doğrudan karta gelir; servo PWM üretimi de T3-GEM-O1'de.
@@ -114,7 +114,10 @@ Sistemde kendi eğittiğimiz iki model hızlandırıcıda çalışır.
 |---|---|---|---|---|---|
 | DUT Anti-UAV, tespit bölümü | [github.com/wangdongdut/DUT-Anti-UAV](https://github.com/wangdongdut/DUT-Anti-UAV) | 10.000 RGB görüntü (5.200 eğitim, 2.600 doğrulama, 2.200 test), çoğu 1920×1080. Dış mekânda gökyüzü, bina ve ağaç önünde farklı boy ve uzaklıkta drone'lar. Tek sınıf (UAV). | Pascal VOC XML kutular. Eğitim için COCO JSON'a, test seti için YOLO biçimine çevrildi (`training/gorsel/dut_voc2coco.py`). | Apache-2.0 | Eğitim: train bölümü. Model seçimi: val bölümü. `test-seti/`: test bölümünden sabit tohumla 500 görüntü. |
 
-- **Ses modeli verisi:** henüz yok (ses modeli yapılacak). Planlanan kaynaklar ses modeli eklendiğinde bu tabloya eklenecek.
+| DDL: Drone Detection and Localization using sound, gerçek kayıtlar (`MLSP_2022_Real_Data.zip`) | [zenodo.org/record/6459183](https://zenodo.org/record/6459183), DOI [10.5281/zenodo.6459183](https://doi.org/10.5281/zenodo.6459183) | 12,6 GB. İngiltere'de kırsal (Port Talbot) ve banliyö (Guildford) ortamında, 8 kanallı mikrofon dizisiyle 96 kHz'te kaydedilmiş 100 ms'lik WAV parçaları. DJI Mini 2 ve DJI Phantom 4 Pro, 20–275 m uzaklıkta; ayrıca drone'suz arka plan oturumları. | Etiket dosya adında: drone modeli (`MINI` / `PRO4` / drone yok `XXXX`), yön, uzaklık, irtifa. | CC BY 4.0 | Ses modeli (yapılıyor): drone var / yok sınıfları. |
+
+- **DDL atfı (CC BY 4.0 gereği):** S. Safavi, Ö. Çaylı, M. A. Safavi, B. Cook, W. Wang, "DDL: Dataset and Baseline Methods for Drone Detection and Localization Using Sound", Zenodo, 2023, DOI 10.5281/zenodo.6459183; makale: IEEE MLSP 2025. Veri değiştirilmeden kullanılır; eğitim betiği kayıtları tek kanala indirip 16 kHz'e örnekler ve log-mel spektrograma çevirir. Ham veri repoda yoktur.
+- **Ses modeli için kendi kayıtlarımız:** henüz yok. Kendi drone'umuzun ve ortamın INMP441 ile kayıtları alındığında bu tabloya eklenecek.
 - **Bilerek kullanılmayan set:** Al-Emadi DroneAudioDataset. Lisansı drone tespiti ve takibini içeren güvenlik amaçlı kullanımı ve yeniden dağıtımı yasaklıyor.
 
 ## Sonuçlar
@@ -164,7 +167,7 @@ Gözlemler:
 - Eşik 0,3 ile en iyi F1 eşiği (0,38) arasındaki fark çok küçük; sahada 0,3 kullanıyoruz çünkü kaçırılan drone, yanlış alarmdan daha pahalı (yanlış alarmları sistemde ses yönü ve kareler arası takip doğrulaması eleyecek).
 - En yüksek skorlu "yanlış alarmların" çoğu gerçekte drone'un üzerinde ama IoU 0,5'in altında kalan kutular (çok parçalı ya da yük taşıyan drone'larda kutu sınırı farkı). Gerçek arka plan hataları kuş, paraşüt gibi havadaki nesneler.
 - En zor grup 8-16 piksellik uzak dronelar (recall 0,82); test setindeki dronelerin üçte biri bu grupta.
-- Eğitim eğrisinde doğrulama mAP'i 50. epoch'ta hâlâ yükseliyordu (DUT val, PC'de kayan noktalı modelle mmdet değerlendirmesi: mAP@0.5 0,881). Bu yüzden ikinci eğitimde ek veri kullanıyoruz.
+- Eğitim eğrisinde doğrulama mAP'i 50. epoch'ta hâlâ yükseliyordu (DUT val, PC'de kayan noktalı modelle mmdet değerlendirmesi: mAP@0.5 0,881). Bu yüzden ikinci eğitimde ek veri denendi; test setinde daha kötü sonuç verdiği için kullanılmadı (yukarıda).
 
 ### Hızlandırıcı ile yalnız CPU karşılaştırması
 
@@ -176,6 +179,29 @@ Aynı ONNX modeli, aynı test görüntüleri ve aynı 640×640 girişle, kartta 
 | C7x/MMA hızlandırıcı (TIDL, 8-bit) | 33,7 / 34,8 | 29,7 | 40,9 | 24,5 | 200 |
 
 Hızlandırıcı model çıkarımını **44 kat** hızlandırıyor. CPU'da 0,7 FPS ile drone takibi mümkün değil (drone iki kare arasında kadrajdan çıkar); C7x'te ~30 FPS takip döngüsüne yetiyor. (yapılacak: ses modeli eklendiğinde iki modelin aynı / ayrı C7x çekirdeklerinde ölçümü.)
+
+### Canlı kamera denemesi (kartta)
+
+`src/canli.py` ile IMX219 kamerasından canlı görüntü alındı (17–18 Aralık 2026, iç mekân, drone elde tutularak). Görüntü kartın ISP'sinden (tiovxisp, otomatik pozlama ve beyaz dengesi açık) 640×360 olarak alınır, model C7x'te çalışır, sonuç tarayıcıdan MJPEG yayınıyla izlenir.
+
+| | Değer |
+|---|---|
+| Uçtan uca hız (kamera → tespit → çizim) | 23,4 FPS |
+| Model gecikmesi (C7x) | ~35 ms |
+
+Gözlemler: Oda içindeki her mesafede drone tespit edildi. Drone hızlı hareket ettirildiğinde tespit kesiliyor; loş ortamda pozlama süresi uzadığı için karelerde hareket bulanıklığı oluşuyor. Bir karede siyah bir kablo konektörü drone sanıldı (skor 0,75). Bu bir ölçüm değil, gözlemdir; sayısal sonuçlar yukarıdaki test setindedir.
+
+### Sınırlar ve sahaya geçiş
+
+Yukarıdaki sonuçlar bir prototip için güçlüdür, ancak sahadaki bir sistemin başarımını tek başına göstermez:
+
+- **Alan farkı:** Test seti DUT Anti-UAV'ın test bölümündendir; görüntüler başka kameralarla, gündüz ve dış mekânda çekilmiştir. Bizim IMX219 NoIR kameramızla, kendi drone'umuzla çekilmiş ayrı bir test seti henüz yoktur.
+- **Yanlış alarm oranı:** Test setindeki her görüntüde drone vardır. Drone'suz uzun bir videoda saat başına yanlış alarm sayısı ölçülmedi; canlı denemede tekil yanlış alarmlar görüldü.
+- **Kare kare değerlendirme:** Metrikler tek tek görüntüler içindir. Kareler arası takip (Kalman filtresi) henüz yoktur; hareket bulanıklığında tespit kesilmesini takipçinin köprülemesi planlanıyor.
+- **Kutu sınırı:** IoU ≥ 0,5 kuralı gereği drone'un üzerinde olup kutusu tam oturmayan tespitler hem yanlış alarm hem kaçırma sayılır. mAP@0.5:0.95'in (0,378) düşük olması kutu sınırlarının hassas olmadığını gösterir; kamerayı drone'a çevirmek için bu yeterlidir, hassas ölçüm için değildir.
+- **Ses modeli:** Henüz eğitilmedi; ses ile yönelme ve görüntü ile doğrulama birlikte test edilmedi.
+
+Sahaya geçiş için sıradaki adımlar: kendi kameramızla ayrı bir günde çekilmiş, eğitimde hiç kullanılmamış bir test seti; drone'suz videolarda yanlış alarm ölçümü; Kalman takipçisi; gün ışığında hareketli drone denemesi.
 
 ## Demo videosu
 
