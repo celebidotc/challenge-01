@@ -132,6 +132,8 @@ Görüntü modeli, kartta (T3-GEM-O1, C7x) `src/degerlendir.py` ile `test-seti/`
 
 Doğrulama bölümünde (DUT val, PC'de TIDL emülasyonu, 300 kare) aynı 8-bit derlenmiş model AP50 %95,5 verdi. Test bölümündeki düşüş, test bölümünün farklı sahne ve mesafelerden oluşmasından kaynaklanır; raporladığımız değer test setindekidir.
 
+**İkinci eğitim denemesi (17 Aralık, kullanılmadı):** Eğitim setine DUT Anti-UAV takip setinden 4.557 kare eklenerek (toplam 9.757 görüntü, 40 epoch) model yeniden eğitildi. Doğrulama bölümünde mAP@0.5 0,881 → 0,889 yükseldi; ancak aynı test setinde kartta ölçülen sonuçlar daha kötü çıktı: mAP@0.5 0,857 → 0,835, precision@0,3 0,812 → 0,672 (recall 0,893 → 0,897, mAP@0.5:0.95 0,378 → 0,378). Ek kareler yanlış alarmları artırdığı için ilk model korundu. Test seti hiçbir eğitimde kullanılmadı; ancak iki aday arasındaki seçim test sonucuna bakılarak yapıldığı için raporlanan test değeri çok küçük bir seçim yanlılığı taşıyabilir (iki aday, aynı mimari).
+
 ### Ayrıntılı analiz
 
 Aynı test ölçümünün kutu kutu tahminleriyle (`degerlendir.sh` → `tahminler.json`) PC'de `training/gorsel/analiz.py` çalıştırıldı. Tüm grafikler ve sayılar: [`docs/analiz/`](docs/analiz/) ([özet](docs/analiz/ozet.md)).

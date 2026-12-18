@@ -44,8 +44,9 @@ python3 video_kare_cikar.py kare_dizisi ~/veri/dut_takip/img ~/veri/dut_takip_ka
 | Model | Giriş | Epoch | Veri | Derlenmiş 8-bit model, DUT val (300 kare) AP50 | AP50:95 | TIDL alt grafik |
 |---|---|---|---|---|---|---|
 | yolox_tiny_lite | 640×640 | 50 | DUT train 5.200 | %95,5 | %58,8 | 1 (ağın tamamı C7x'te) |
+| yolox_tiny_lite (ikinci eğitim, kullanılmadı) | 640×640 | 40 | DUT train 5.200 + DUT takip 4.557 kare | %94,5 | %54,1 | 1 |
 
-Test setinde (eğitimde hiç kullanılmamış 500 görüntü) ölçüm kartta `src/degerlendir.py` ile yapılır.
+Test setinde (eğitimde hiç kullanılmamış 500 görüntü) ölçüm kartta `src/degerlendir.py` ile yapılır. Kartta test mAP@0.5: ilk eğitim 0,857, ikinci eğitim 0,835 (precision@0,3 0,812 → 0,672); ilk model kullanılıyor.
 
 ### Not: `param.yaml` içindeki 416 değeri
 
@@ -56,3 +57,8 @@ Derleme paketindeki `param.yaml`, ön işleme boyutunu (`resize` / `crop`) 416 o
 - ONNX girişi sabit `[1, 3, 640, 640]`.
 
 Bu yüzden `model/drone_dedektor/param.yaml` içindeki `resize` / `crop` değerleri elle 640 yapıldı (kartta `src/dedektor.py` giriş boyutunu zaten ONNX'ten okur). Daha önce bu değeri kalibrasyonun 416'da yapıldığı şeklinde yorumlamıştık; kaynak kod incelemesiyle bunun yanlış olduğu görüldü. `detection.py` üzerinde değişiklik gerekmiyor.
+
+## Sorun giderme (kart)
+
+- **`IPC: ERROR: Unable to create TX channels for CPU [c7x_1]` / `Create state function failed`:** C7x çekirdekleri açılmış ama yazılımları kanallarını bildirmemiş (`ls /sys/bus/rpmsg/devices/` altında `virtio0.rpmsg_chrdev.*` yok). `sudo reboot` (sıcak yeniden başlatma) sonrası görüldü ve tekrar `reboot` ile düzelmedi; kartı `sudo poweroff` ile kapatıp elektriğini kesip açmak (soğuk açılış) sorunu giderdi (18 Aralık). `79000000.r5f` çekirdeğinin `offline` görünmesi normal, hızlandırıcıyla ilgisi yok.
+- **`Unable to open /dev/mem`:** TIDL / tiovx `sudo` ile çalıştırılmalı.
