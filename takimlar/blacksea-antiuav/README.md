@@ -101,7 +101,7 @@ Sistemde kendi eğittiğimiz iki model hızlandırıcıda çalışır.
 - **Model biçimi:** ONNX, TIDL ile AM67A (C7x) için derlenmiş.
 - **Görev türü:** Ses sınıflandırma (drone sesi var / yok).
 - **Başarım metriği ve gerekçesi:** (yapılacak, önerilen) **Doğruluk ve F1.** Ses modeli kamerayı yönlendirme kararını verir; yanlış alarm kamerayı boşa çevirir, kaçırma ise drone'u fark etmemek demektir. F1 ikisini birlikte ölçer.
-- **Eğitim verisi:** DDL gerçek drone ses kayıtları (CC BY 4.0, ayrıntı ve atıf "Veri setleri" tablosunda). Kendi drone'umuzun INMP441 kayıtları alındığında eklenecek.
+- **Eğitim verisi:** Drone var: DDL gerçek drone ses kayıtları (CC BY 4.0). Drone yok: MUSAN ve Speech Commands arka plan sesleri (DDL'de drone'suz kayıt yok). Ayrıntı, atıf ve kısayol öğrenmeye karşı alınan önlemler: [`training/ses/README.md`](training/ses/README.md). Kendi drone'umuzun INMP441 kayıtları alındığında eklenecek.
 - **Test verisi:** (yapılacak) `test-seti/ses/` altında, eğitimde kullanılmamış kayıtlar.
 - **Eğitim süreci:** (yapılacak) PC'de; betikler `training/` altında.
 - **Hızlandırıcıda / CPU'da çalışan kısım:** (yapılacak) CNN C7x'te; spektrogram hesabı ve GCC-PHAT yön bulma ARM CPU'da; ses I2S ile doğrudan karta gelir; servo PWM üretimi de T3-GEM-O1'de.
@@ -115,6 +115,9 @@ Sistemde kendi eğittiğimiz iki model hızlandırıcıda çalışır.
 | DUT Anti-UAV, tespit bölümü | [github.com/wangdongdut/DUT-Anti-UAV](https://github.com/wangdongdut/DUT-Anti-UAV) | 10.000 RGB görüntü (5.200 eğitim, 2.600 doğrulama, 2.200 test), çoğu 1920×1080. Dış mekânda gökyüzü, bina ve ağaç önünde farklı boy ve uzaklıkta drone'lar. Tek sınıf (UAV). | Pascal VOC XML kutular. Eğitim için COCO JSON'a, test seti için YOLO biçimine çevrildi (`training/gorsel/dut_voc2coco.py`). | Apache-2.0 | Eğitim: train bölümü. Model seçimi: val bölümü. `test-seti/`: test bölümünden sabit tohumla 500 görüntü. |
 
 | DDL: Drone Detection and Localization using sound, gerçek kayıtlar (`MLSP_2022_Real_Data.zip`) | [zenodo.org/record/6459183](https://zenodo.org/record/6459183), DOI [10.5281/zenodo.6459183](https://doi.org/10.5281/zenodo.6459183) | 12,6 GB. İngiltere'de kırsal (Port Talbot) ve banliyö (Guildford) ortamında, 8 kanallı mikrofon dizisiyle 96 kHz'te kaydedilmiş 100 ms'lik WAV parçaları. DJI Mini 2 ve DJI Phantom 4 Pro, 20–275 m uzaklıkta; ayrıca drone'suz arka plan oturumları. | Etiket dosya adında: drone modeli (`MINI` / `PRO4` / drone yok `XXXX`), yön, uzaklık, irtifa. | CC BY 4.0 | Ses modeli (yapılıyor): drone var / yok sınıfları. |
+
+| MUSAN: `noise` tamamı, `speech` ve `music` bir kısmı | [openslr.org/17](https://openslr.org/17) | Toplam 11 GB'lık derlemeden: ≈6 saat ortam ve teknik gürültü (rüzgâr, yağmur, araba, gök gürültüsü, ayak sesi, hayvan sesleri), en çok 5'er saat konuşma ve müzik. 16 kHz WAV. | Klasör adı = tür; hepsi "drone yok". | CC BY 4.0 / kamu malı | Ses modeli: drone yok sınıfı. Dosya bazında %70 / %15 / %15 bölündü. |
+| Speech Commands v0.02, `_background_noise_` | [arXiv:1804.03209](https://arxiv.org/abs/1804.03209) | 6 dosya, ≈5 dk arka plan sesi (beyaz/pembe gürültü, musluk, bulaşık, egzersiz bisikleti). | "Drone yok". | CC BY 4.0 | Ses modeli: drone yok sınıfı. |
 
 - **DDL atfı (CC BY 4.0 gereği):** S. Safavi, Ö. Çaylı, M. A. Safavi, B. Cook, W. Wang, "DDL: Dataset and Baseline Methods for Drone Detection and Localization Using Sound", Zenodo, 2023, DOI 10.5281/zenodo.6459183; makale: IEEE MLSP 2025. Veri değiştirilmeden kullanılır; eğitim betiği kayıtları tek kanala indirip 16 kHz'e örnekler ve log-mel spektrograma çevirir. Ham veri repoda yoktur.
 - **Ses modeli için kendi kayıtlarımız:** henüz yok. Kendi drone'umuzun ve ortamın INMP441 ile kayıtları alındığında bu tabloya eklenecek.

@@ -4,4 +4,5 @@ Modelleri eğitmek, ince ayar yapmak ve TIDL hızlandırıcısı için derlemek 
 
 Eğitim verisi bu klasöre konmaz; niteliği ana README'nin "Model" başlığında yazılıdır.
 
-(yapılacak: görüntü ve ses modeli için eğitim ve derleme betikleri eklenecek)
+- [`gorsel/`](gorsel/): görüntü modeli (drone tespiti), TI ModelMaker ile eğitim ve TIDL derleme.
+- [`ses/`](ses/): ses modeli (drone sesi var / yok), PyTorch ile eğitim ve ONNX dışa aktarma.
