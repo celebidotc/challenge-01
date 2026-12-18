@@ -33,20 +33,28 @@ from gi.repository import Gst  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dedektor import Dedektor  # noqa: E402
 
-# ISP ayar dosyaları: TI edgeai-gst-apps (app_edgeai.py) ile aynı; "_1920x1080" ekli dosyalar renkleri bozuyor.
+# ISP ayar dosyaları: TI edgeai-gst-apps (app_edgeai.py) ile aynı.
 DCC = "/opt/imaging/imx219/linear"
 
 
-def boru_hatti(cihaz, alt_cihaz, w, h):
+def boru_hatti(cihaz, w, h):
+    # TI edgeai-gst-apps (gst_wrapper.py) ile aynı hat. tiovxisp'in sink_0:: ayarları (2A dosyası, alt cihaz)
+    # burada DEĞİL, hat kurulduktan sonra isp_ayarla() ile verilir: istek pad'i bağlanmadan önce bu ayarlar
+    # sessizce yok sayılıyor ve otomatik beyaz dengesi / pozlama (2A) çalışmıyor -> soluk, yeşil görüntü.
     return (
-        f"v4l2src device={cihaz} io-mode=dmabuf-import ! "
-        f"video/x-bayer,width=1920,height=1080,framerate=30/1,format=rggb ! "
-        f"tiovxisp sink_0::device={alt_cihaz} sensor-name=SENSOR_SONY_IMX219_RPI "
-        f"dcc-isp-file={DCC}/dcc_viss.bin sink_0::dcc-2a-file={DCC}/dcc_2a.bin format-msb=7 ! "
+        f"v4l2src device={cihaz} io-mode=5 ! queue leaky=2 ! "
+        f"video/x-bayer,width=1920,height=1080,format=rggb ! "
+        f"tiovxisp name=isp sensor-name=SENSOR_SONY_IMX219_RPI dcc-isp-file={DCC}/dcc_viss.bin format-msb=7 ! "
         f"video/x-raw,format=NV12 ! tiovxmultiscaler ! video/x-raw,format=NV12,width={w},height={h} ! "
         f"videoconvert ! video/x-raw,format=BGR ! "
         f"appsink name=cikis max-buffers=1 drop=true sync=false"
     )
+
+
+def isp_ayarla(hat, alt_cihaz):
+    isp = hat.get_by_name("isp")
+    Gst.ChildProxy.set_property(isp, "sink_0::dcc-2a-file", f"{DCC}/dcc_2a.bin")
+    Gst.ChildProxy.set_property(isp, "sink_0::device", alt_cihaz)
 
 
 def kare_al(appsink, w, h):
@@ -132,7 +140,8 @@ def main():
 
     d = Dedektor(a.model, kip="c7x", skor_esigi=a.esik)
     Gst.init(None)
-    hat = Gst.parse_launch(boru_hatti(a.cihaz, a.alt_cihaz, a.genislik, a.yukseklik))
+    hat = Gst.parse_launch(boru_hatti(a.cihaz, a.genislik, a.yukseklik))
+    isp_ayarla(hat, a.alt_cihaz)
     appsink = hat.get_by_name("cikis")
     hat.set_state(Gst.State.PLAYING)
     if a.kayit:
