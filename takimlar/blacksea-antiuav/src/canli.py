@@ -33,6 +33,7 @@ from gi.repository import Gst  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dedektor import Dedektor  # noqa: E402
 
+# ISP ayar dosyaları: TI edgeai-gst-apps (app_edgeai.py) ile aynı; "_1920x1080" ekli dosyalar renkleri bozuyor.
 DCC = "/opt/imaging/imx219/linear"
 
 
@@ -41,7 +42,7 @@ def boru_hatti(cihaz, alt_cihaz, w, h):
         f"v4l2src device={cihaz} io-mode=dmabuf-import ! "
         f"video/x-bayer,width=1920,height=1080,framerate=30/1,format=rggb ! "
         f"tiovxisp sink_0::device={alt_cihaz} sensor-name=SENSOR_SONY_IMX219_RPI "
-        f"dcc-isp-file={DCC}/dcc_viss_1920x1080.bin sink_0::dcc-2a-file={DCC}/dcc_2a_1920x1080.bin format-msb=7 ! "
+        f"dcc-isp-file={DCC}/dcc_viss.bin sink_0::dcc-2a-file={DCC}/dcc_2a.bin format-msb=7 ! "
         f"video/x-raw,format=NV12 ! tiovxmultiscaler ! video/x-raw,format=NV12,width={w},height={h} ! "
         f"videoconvert ! video/x-raw,format=BGR ! "
         f"appsink name=cikis max-buffers=1 drop=true sync=false"
