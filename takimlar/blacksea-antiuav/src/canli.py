@@ -3,8 +3,8 @@
 
 Görüntü yolu tamamen donanımda: kamera (CSI) -> ISP (tiovxisp, Bayer -> NV12) -> donanım ölçekleyici
 (tiovxmultiscaler, 1920x1080 -> 640x360) -> tiovxdlcolorconvert (NV12 -> RGB, TI'nin kendi demosundaki dönüştürücü) -> appsink. CPU'da yalnızca
-küçük renk dönüşümü ve son işleme kalır; model C7x'te çalışır. (18 Aralık: videoconvert ile alınan karelerde kırmızı ve
-mavi yer değiştirmiş çıktı (sarı kutu camgöbeği); TI demosuyla aynı sahnede yan yana karşılaştırıldı.)
+küçük renk dönüşümü ve son işleme kalır; model C7x'te çalışır. (Renk sırası TI demosuyla aynı sahnede yan yana
+karşılaştırılarak doğrulandı; ayrıntı kare_al() içinde.)
 
 --yayin PORT verilirse kutular çizilmiş canlı görüntü bilgisayardan tarayıcıyla izlenebilir:
 http://192.168.7.2:PORT  (MJPEG akışı, ek program gerekmez).
@@ -69,8 +69,10 @@ def kare_al(appsink, w, h):
         # BGR, 640x360. Satır sonu hizalama (stride) olabilir: satır uzunluğunu tampon boyundan bul.
         veri = np.frombuffer(harita.data, np.uint8)
         satir = len(veri) // h
-        rgb = veri[: satir * h].reshape(h, satir)[:, : w * 3].reshape(h, w, 3)
-        return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)  # model BGR bekler (cv2 ile eğitildi)
+        # Not: tiovxdlcolorconvert "RGB" çıkışı bu SDK'da bellekte B,G,R sırasıyla geliyor; TI demosuyla aynı
+        # sahnede yan yana karşılaştırarak doğrulandı (RGB2BGR uygulandığında sarı kutu camgöbeği çıkıyordu).
+        # Bu yüzden tampon doğrudan BGR (cv2/model sırası) olarak kullanılıyor.
+        return veri[: satir * h].reshape(h, satir)[:, : w * 3].reshape(h, w, 3).copy()
     finally:
         tampon.unmap(harita)
 
