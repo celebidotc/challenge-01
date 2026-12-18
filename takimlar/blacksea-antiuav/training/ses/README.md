@@ -40,13 +40,15 @@ Bu önlemler riski azaltır ama ortadan kaldırmaz. Asıl kanıt, modelin hiç g
 ## Çalıştırma (PC, `~/ti-env`)
 
 ```bash
-cd ~/veri/ses && tar -xzf musan.tar.gz
-python3 veri_hazirla.py --ddl ~/veri/ses/ddl/real_data --musan ~/veri/ses/musan \
-    --sc ~/veri/ses/sc/_background_noise_ --cikti ~/veri/ses/hazir
+# DDL (MUSAN inerken de çalıştırılabilir)
+python3 veri_hazirla.py --yalniz ddl --ddl ~/veri/ses/ddl/real_data --cikti ~/veri/ses/hazir
+# drone yok verisi
+cd ~/veri/ses && tar -xzf musan.tar.gz && cd -
+python3 veri_hazirla.py --yalniz negatif --musan ~/veri/ses/musan --sc ~/veri/ses/sc/_background_noise_ --cikti ~/veri/ses/hazir
 python3 egitim.py --veri ~/veri/ses/hazir --cikti ~/drone/ses_model
 ```
 
-Çıktılar: `en_iyi.pt`, `ses_dedektor.onnx` (giriş `logmel` [1,1,64,96], çıkış `logit` [1,2]), `gecmis.json` (epoch başına doğrulama), `sonuc.json` (doğrulama ve test).
+Ses verisi belleğe alınmaz, diskten okunur (WSL'de bellek ~3 GB). Çıktılar: `en_iyi.pt`, `ses_dedektor.onnx` (giriş `logmel` [1,1,64,96], çıkış `logit` [1,2]), `gecmis.json` (epoch başına doğrulama), `sonuc.json` (doğrulama ve test).
 
 ## Atıf
 

@@ -5,8 +5,11 @@ Girdi:
   --musan  MUSAN kök klasörü (içinde noise/ music/ speech/)
   --sc     (isteğe bağlı) Speech Commands v0.02 _background_noise_ klasörü
 Çıktı (--cikti):
-  ddl/<oturum>_<parca>.npz   audio: (8, N) float16, 16 kHz; menzil: her 100 ms için uzaklık (m)
-  neg/<kategori>_<bolum>.npz ses: birleştirilmiş float16, 16 kHz; sinir: dosya başlangıçları
+  ddl/<oturum>_<parca>.npy         (8, N) float16, 16 kHz, 8 mikrofon
+  ddl/<oturum>_<parca>_menzil.npy  her 100 ms için drone uzaklığı (m)
+  neg/<kategori>_<bolum>.f16       birleştirilmiş tek kanal ses, ham float16 (little-endian), 16 kHz
+  neg/<kategori>_<bolum>_sinir.npy dosya başlangıçları (+ toplam uzunluk)
+  Eğitim bu dosyaları belleğe almadan diskten (mmap) okur.
   manifest.json              hangi oturum/dosya hangi bölümde, süreler
 
 Bölme kuralları (test verisi eğitimde ve model seçiminde hiç kullanılmaz):
@@ -28,6 +31,7 @@ import numpy as np
 from scipy.signal import resample_poly
 
 ORNEK_HIZI = 16000
+BLOK = 300  # DDL okuma bloğu (dosya sayısı)
 
 # DDL oturum bölmesi. Kalan bütün oturumlar eğitim.
 DDL_DOGRULAMA = ["290321-T006", "310321-T011", "310321-T013", "310321-T019", "310321-T035"]
@@ -111,23 +115,32 @@ def ddl_hazirla(kok, cikti, manifest):
             simdiki.append(k)
         parcalar.append(simdiki)
         for pi, parca in enumerate(parcalar):
-            # Bellek için: tüm parçayı tek bir int32 diziye oku, sonra kanal kanal yeniden örnekle.
-            # (Dosyaları tek tek yeniden örneklemek her 100 ms'de sınır bozulması yaratırdı.)
-            ham = np.empty((len(parca) * 9600, 8), dtype=np.int32)
-            for j, (_, _, _, f) in enumerate(parca):
-                with wave.open(os.path.join(kok, otr, f), "rb") as w:
-                    if (w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes()) != (96000, 8, 4, 9600):
-                        sys.exit(f"HATA: {otr}/{f} beklenen 96 kHz, 8 kanal, 32 bit, 9600 örnek değil")
-                    ham[j * 9600:(j + 1) * 9600] = np.frombuffer(w.readframes(9600), dtype="<i4").reshape(9600, 8)
-            x16 = np.stack([yeniden_ornekle(ham[:, c].astype(np.float32) / 2147483648.0, 96000)
-                            for c in range(8)], axis=1)                          # (N, 8)
-            del ham
+            # Bellek için (WSL'de ~3 GB): parça BLOK (300) dosyalık bloklar halinde okunur, her blok iki
+            # yanındaki birer dosyayla (100 ms) birlikte yeniden örneklenir ve kenarlar atılır.
+            # Böylece sonuç, tüm parçayı tek seferde yeniden örneklemekle aynıdır (blok sınırında bozulma yok).
             ad = f"{otr}_{pi}"
-            np.savez(os.path.join(cikti, "ddl", ad + ".npz"),
-                     audio=x16.T.astype(np.float16),
-                     menzil=np.array([k[2] for k in parca], dtype=np.int16),
-                     model=np.array(modeller[0]))
-            sure = x16.shape[0] / ORNEK_HIZI
+            n_dosya = len(parca)
+            hedef = np.lib.format.open_memmap(os.path.join(cikti, "ddl", ad + ".npy"), mode="w+",
+                                              dtype=np.float16, shape=(8, n_dosya * 1600))
+            for j0 in range(0, n_dosya, BLOK):
+                j1 = min(n_dosya, j0 + BLOK)
+                a0, a1 = max(0, j0 - 1), min(n_dosya, j1 + 1)
+                ham = np.empty(((a1 - a0) * 9600, 8), dtype=np.int32)
+                for j in range(a0, a1):
+                    f = parca[j][3]
+                    with wave.open(os.path.join(kok, otr, f), "rb") as w:
+                        if (w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes()) != (96000, 8, 4, 9600):
+                            sys.exit(f"HATA: {otr}/{f} beklenen 96 kHz, 8 kanal, 32 bit, 9600 örnek değil")
+                        ham[(j - a0) * 9600:(j - a0 + 1) * 9600] = np.frombuffer(w.readframes(9600), dtype="<i4").reshape(9600, 8)
+                for c in range(8):
+                    y = yeniden_ornekle(ham[:, c].astype(np.float32) / 2147483648.0, 96000)
+                    bas = (j0 - a0) * 1600
+                    hedef[c, j0 * 1600:j1 * 1600] = y[bas:bas + (j1 - j0) * 1600].astype(np.float16)
+                del ham
+            hedef.flush()
+            del hedef
+            np.save(os.path.join(cikti, "ddl", ad + "_menzil.npy"), np.array([k[2] for k in parca], dtype=np.int16))
+            sure = n_dosya * 1600 / ORNEK_HIZI
             toplam[bolum] += sure
             manifest["ddl"].append({"ad": ad, "oturum": otr, "bolum": bolum, "model": modeller[0],
                                     "sure_sn": round(sure, 1), "dosya_sayisi": len(parca),
@@ -150,23 +163,25 @@ def negatif_hazirla(kategori_dosyalari, cikti, manifest):
             liste.sort(key=lambda t: hashlib.md5(("sira:" + t[0]).encode()).hexdigest())
             ust = MUSAN_UST_SINIR_SAAT.get(kat, {}).get(bolum)
             ust_ornek = None if ust is None else int(ust * 3600 * ORNEK_HIZI)
-            parcalar, sinir, adlar, n = [], [], [], 0
-            for goreli, tam in liste:
-                if ust_ornek is not None and n >= ust_ornek:
-                    break
-                x, hz = wav_oku(tam)
-                x = yeniden_ornekle(x.mean(axis=1, keepdims=True), hz)[:, 0]
-                if x.size == 0:
-                    continue
-                sinir.append(n)
-                adlar.append(goreli)
-                parcalar.append(x.astype(np.float16))
-                n += x.size
-            if not parcalar:
+            yol = os.path.join(cikti, "neg", f"{kat}_{bolum}.f16")
+            sinir, adlar, n = [], [], 0
+            with open(yol, "wb") as cik:                  # belleğe toplamadan diske ekle
+                for goreli, tam in liste:
+                    if ust_ornek is not None and n >= ust_ornek:
+                        break
+                    x, hz = wav_oku(tam)
+                    x = yeniden_ornekle(x.mean(axis=1), hz)
+                    if x.size == 0:
+                        continue
+                    sinir.append(n)
+                    adlar.append(goreli)
+                    cik.write(x.astype("<f2").tobytes())
+                    n += x.size
+            if not adlar:
+                os.remove(yol)
                 print(f"  {kat}/{bolum}: dosya yok", flush=True)
                 continue
-            np.savez(os.path.join(cikti, "neg", f"{kat}_{bolum}.npz"),
-                     ses=np.concatenate(parcalar), sinir=np.array(sinir + [n], dtype=np.int64))
+            np.save(os.path.join(cikti, "neg", f"{kat}_{bolum}_sinir.npy"), np.array(sinir + [n], dtype=np.int64))
             manifest["negatif"].append({"kategori": kat, "bolum": bolum, "dosya_sayisi": len(adlar),
                                         "sure_sn": round(n / ORNEK_HIZI, 1), "dosyalar": adlar})
             print(f"  {kat}/{bolum}: {len(adlar)} dosya, {n / ORNEK_HIZI / 60:.1f} dk", flush=True)
@@ -174,37 +189,49 @@ def negatif_hazirla(kategori_dosyalari, cikti, manifest):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--ddl", required=True)
-    ap.add_argument("--musan", required=True)
+    ap.add_argument("--ddl", default=None)
+    ap.add_argument("--musan", default=None)
+    ap.add_argument("--yalniz", choices=["hepsi", "ddl", "negatif"], default="hepsi",
+                    help="yalnızca bir kısmı hazırla (ör. MUSAN inerken DDL); manifest.json'daki diğer kısım korunur")
     ap.add_argument("--sc", default=None)
     ap.add_argument("--cikti", required=True)
     a = ap.parse_args()
     t0 = time.time()
     os.makedirs(a.cikti, exist_ok=True)
+    mpath = os.path.join(a.cikti, "manifest.json")
     manifest = {"ornek_hizi": ORNEK_HIZI, "ddl": [], "negatif": [],
                 "ddl_dogrulama": DDL_DOGRULAMA, "ddl_test": DDL_TEST}
+    if a.yalniz != "hepsi" and os.path.exists(mpath):
+        with open(mpath, encoding="utf-8") as f:
+            eski = json.load(f)
+        manifest["ddl" if a.yalniz == "negatif" else "negatif"] = eski["ddl" if a.yalniz == "negatif" else "negatif"]
 
-    kat = {}
-    for k in ("noise", "music", "speech"):
-        kd = os.path.join(a.musan, k)
-        if not os.path.isdir(kd):
-            sys.exit(f"HATA: MUSAN klasörü eksik: {kd}")
-        kat["musan_" + k] = [(os.path.relpath(p, a.musan), p)
-                             for p in sorted(glob.glob(os.path.join(kd, "**", "*.wav"), recursive=True))]
-        print(f"MUSAN {k}: {len(kat['musan_' + k])} dosya", flush=True)
-    if a.sc:
-        kat["sc_noise"] = [("sc/" + os.path.basename(p), p) for p in sorted(glob.glob(os.path.join(a.sc, "*.wav")))]
-        print(f"Speech Commands arka plan: {len(kat['sc_noise'])} dosya", flush=True)
-    # Üst sınır tablosu MUSAN adlarıyla eşleşsin
-    for k in ("noise", "music", "speech"):
-        MUSAN_UST_SINIR_SAAT["musan_" + k] = MUSAN_UST_SINIR_SAAT[k]
+    if a.yalniz in ("hepsi", "negatif"):
+        if not a.musan:
+            sys.exit("HATA: --musan gerekli")
+        kat = {}
+        for k in ("noise", "music", "speech"):
+            kd = os.path.join(a.musan, k)
+            if not os.path.isdir(kd):
+                sys.exit(f"HATA: MUSAN klasörü eksik: {kd}")
+            kat["musan_" + k] = [(os.path.relpath(p, a.musan), p)
+                                 for p in sorted(glob.glob(os.path.join(kd, "**", "*.wav"), recursive=True))]
+            print(f"MUSAN {k}: {len(kat['musan_' + k])} dosya", flush=True)
+        if a.sc:
+            kat["sc_noise"] = [("sc/" + os.path.basename(p), p) for p in sorted(glob.glob(os.path.join(a.sc, "*.wav")))]
+            print(f"Speech Commands arka plan: {len(kat['sc_noise'])} dosya", flush=True)
+        for k in ("noise", "music", "speech"):
+            MUSAN_UST_SINIR_SAAT["musan_" + k] = MUSAN_UST_SINIR_SAAT[k]
+        print("Negatif (drone yok) veri hazırlanıyor...", flush=True)
+        negatif_hazirla(kat, a.cikti, manifest)
 
-    print("Negatif (drone yok) veri hazırlanıyor...", flush=True)
-    negatif_hazirla(kat, a.cikti, manifest)
-    print("DDL hazırlanıyor (96 kHz -> 16 kHz)...", flush=True)
-    ddl_hazirla(a.ddl, a.cikti, manifest)
+    if a.yalniz in ("hepsi", "ddl"):
+        if not a.ddl:
+            sys.exit("HATA: --ddl gerekli")
+        print("DDL hazırlanıyor (96 kHz -> 16 kHz)...", flush=True)
+        ddl_hazirla(a.ddl, a.cikti, manifest)
 
-    with open(os.path.join(a.cikti, "manifest.json"), "w", encoding="utf-8") as f:
+    with open(mpath, "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=1)
     print(f"Bitti: {a.cikti} ({(time.time() - t0) / 60:.1f} dk)", flush=True)
 

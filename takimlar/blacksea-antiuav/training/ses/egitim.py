@@ -61,16 +61,20 @@ class Havuz:
     def __init__(self, kok):
         with open(os.path.join(kok, "manifest.json"), encoding="utf-8") as f:
             self.manifest = json.load(f)
+        if not self.manifest["ddl"] or not self.manifest["negatif"]:
+            sys.exit("HATA: manifest.json'da DDL ya da drone yok verisi eksik; veri_hazirla.py'yi tamamlayın.")
         self.ddl = {"egitim": [], "dogrulama": [], "test": []}
+        # Ses verisi belleğe alınmaz, diskten (mmap) okunur; WSL'de bellek ~3 GB.
         for k in self.manifest["ddl"]:
-            d = np.load(os.path.join(kok, "ddl", k["ad"] + ".npz"))
-            self.ddl[k["bolum"]].append({"ad": k["ad"], "audio": d["audio"], "menzil": d["menzil"],
-                                         "model": str(d["model"])})
+            self.ddl[k["bolum"]].append({
+                "ad": k["ad"], "model": k["model"],
+                "audio": np.load(os.path.join(kok, "ddl", k["ad"] + ".npy"), mmap_mode="r"),
+                "menzil": np.load(os.path.join(kok, "ddl", k["ad"] + "_menzil.npy"))})
         self.neg = {"egitim": {}, "dogrulama": {}, "test": {}}
-        for p in sorted(glob.glob(os.path.join(kok, "neg", "*.npz"))):
+        for p in sorted(glob.glob(os.path.join(kok, "neg", "*.f16"))):
             kat, bolum = os.path.basename(p)[:-4].rsplit("_", 1)
-            d = np.load(p)
-            self.neg[bolum][kat] = {"ses": d["ses"], "sinir": d["sinir"]}
+            self.neg[bolum][kat] = {"ses": np.memmap(p, dtype="<f2", mode="r"),
+                                    "sinir": np.load(p[:-4] + "_sinir.npy")}
         for b in self.ddl:
             sn = sum(s["audio"].shape[1] for s in self.ddl[b]) / so.ORNEK_HIZI
             ng = {k: round(v["ses"].size / so.ORNEK_HIZI / 60, 1) for k, v in self.neg[b].items()}
@@ -239,7 +243,7 @@ def main():
     ap.add_argument("--epoch-ornek", type=int, default=25600, help="her epoch'ta üretilen eğitim örneği")
     ap.add_argument("--batch", type=int, default=128)
     ap.add_argument("--lr", type=float, default=2e-3)
-    ap.add_argument("--isci", type=int, default=6)
+    ap.add_argument("--isci", type=int, default=4)
     ap.add_argument("--tohum", type=int, default=0)
     a = ap.parse_args()
 
