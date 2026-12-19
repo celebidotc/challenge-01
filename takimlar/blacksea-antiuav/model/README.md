@@ -16,7 +16,7 @@ Derlenmiş model dosyaları. Hepsi repoda (100 MB sınırının altında); indir
 | `param.yaml` | Ön/son işleme ve oturum ayarları |
 | `config.yaml`, `dataset.yaml`, `run.log` | Derleme ayarları ve kaydı (PC'deki mutlak yollar yalnızca bilgi amaçlıdır) |
 
-Not: ModelMaker derleme paketinde `param.yaml` ön işleme boyutunu modelin şablon değeri olan 416 olarak yazdı; ONNX girişi 640×640 olduğu için `preprocess.resize` / `crop` değerleri 640'a düzeltildi. `src/dedektor.py` giriş boyutunu zaten doğrudan ONNX'ten okur.
+Not: ModelMaker derleme paketinde `param.yaml` ön işleme boyutunu modelin şablon değeri olan 416 olarak yazdı (kalibrasyon 640 ile yapıldı, yalnızca etiket eski kaldı; ayrıntı: `training/gorsel/README.md`). ONNX girişi 640×640 olduğu için `preprocess.resize` / `crop` değerleri 640'a düzeltildi. `src/dedektor.py` giriş boyutunu zaten doğrudan ONNX'ten okur.
 
 SHA256:
 

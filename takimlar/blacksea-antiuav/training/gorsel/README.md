@@ -44,14 +44,21 @@ python3 video_kare_cikar.py kare_dizisi ~/veri/dut_takip/img ~/veri/dut_takip_ka
 | Model | Giriş | Epoch | Veri | Derlenmiş 8-bit model, DUT val (300 kare) AP50 | AP50:95 | TIDL alt grafik |
 |---|---|---|---|---|---|---|
 | yolox_tiny_lite | 640×640 | 50 | DUT train 5.200 | %95,5 | %58,8 | 1 (ağın tamamı C7x'te) |
+| yolox_tiny_lite (ikinci eğitim, kullanılmadı) | 640×640 | 40 | DUT train 5.200 + DUT takip 4.557 kare | %94,5 | %54,1 | 1 |
 
-Test setinde (eğitimde hiç kullanılmamış 500 görüntü) ölçüm kartta `src/degerlendir.py` ile yapılır.
+Test setinde (eğitimde hiç kullanılmamış 500 görüntü) ölçüm kartta `src/degerlendir.py` ile yapılır. Kartta test mAP@0.5: ilk eğitim 0,857, ikinci eğitim 0,835 (precision@0,3 0,812 → 0,672); ilk model kullanılıyor.
 
-### Bilinen sorun: derleme ön işleme boyutu
+### Not: `param.yaml` içindeki 416 değeri
 
-ModelMaker, config'teki `training.input_resize: 640` değerini model tanımındaki şablon değeriyle (yolox_tiny_lite için 416) eziyor; ilk derlemede kalibrasyon görüntüleri 416'ya küçültüldü (ağ girişi yine 640, `TIDL_RT_ONNX_VARDIM=1` sayesinde çalıştı). Kartta model 640 girişle çalıştırılıyor ve test sonuçları bu haliyle ölçüldü. Sonraki derlemede kalibrasyonu da 640 ile yapmak için:
+Derleme paketindeki `param.yaml`, ön işleme boyutunu (`resize` / `crop`) 416 olarak yazıyor. Bu yalnızca dosyaya yazılan etiket; kalibrasyon ve derleme doğruluk ölçümü 640 ile yapıldı. Kanıt:
 
-```bash
-sed -i "/'yolox_tiny_lite': dict(/,/input_cropsize/ s/input_resize=416/input_resize=640/; /'yolox_tiny_lite': dict(/,/input_cropsize/ s/input_cropsize=416/input_cropsize=640/" \
-    ~/edgeai-tensorlab/edgeai-modelmaker/edgeai_modelmaker/ai_modules/vision/training/edgeai_mmdetection/detection.py
-```
+- ModelMaker derlemede ön işlemeyi eğitim boyutuna çeviriyor: `edgeai_modelmaker/ai_modules/vision/compilation/edgeai_benchmark.py` → `preprocess.set_input_size(resize=params.training.input_resize, crop=params.training.input_cropsize)`. Çalıştırmanın `run.yaml` dosyasında bu değerler 640.
+- `set_input_size` (edgeai-benchmark `preprocess/__init__.py`) yalnızca `ImageResize` / `ImageCenterCrop` nesnelerinin boyutunu değiştiriyor; `param.yaml`'a yazılan ayar sözlüğünü güncellemiyor. Dosyada şablon değeri (416) kalıyor.
+- ONNX girişi sabit `[1, 3, 640, 640]`.
+
+Bu yüzden `model/drone_dedektor/param.yaml` içindeki `resize` / `crop` değerleri elle 640 yapıldı (kartta `src/dedektor.py` giriş boyutunu zaten ONNX'ten okur). Daha önce bu değeri kalibrasyonun 416'da yapıldığı şeklinde yorumlamıştık; kaynak kod incelemesiyle bunun yanlış olduğu görüldü. `detection.py` üzerinde değişiklik gerekmiyor.
+
+## Sorun giderme (kart)
+
+- **`IPC: ERROR: Unable to create TX channels for CPU [c7x_1]` / `Create state function failed`:** C7x çekirdekleri açılmış ama yazılımları kanallarını bildirmemiş (`ls /sys/bus/rpmsg/devices/` altında `virtio0.rpmsg_chrdev.*` yok). `sudo reboot` (sıcak yeniden başlatma) sonrası görüldü ve tekrar `reboot` ile düzelmedi; kartı `sudo poweroff` ile kapatıp elektriğini kesip açmak (soğuk açılış) sorunu giderdi (18 Aralık). `79000000.r5f` çekirdeğinin `offline` görünmesi normal, hızlandırıcıyla ilgisi yok.
+- **`Unable to open /dev/mem`:** TIDL / tiovx `sudo` ile çalıştırılmalı.
