@@ -16,7 +16,9 @@ Canlı görüntü: http://192.168.7.2:8080  (kutu + durum yazısı). Ctrl+C: gim
 İlk 1 saniye ortam sessiz olmalı (gürültü tabanı ölçülür).
 """
 import argparse
+import gc
 import os
+import signal
 import sys
 import threading
 import time
@@ -96,6 +98,29 @@ def _ses_dongusu(a, karar, kilit, durum):
             return
 
 
+def _kesme(*_):
+    raise KeyboardInterrupt
+
+
+def temiz_cik(hat, Gst, d):
+    """Kamera hattını ve hızlandırıcı oturumunu serbest bırakıp çıkar.
+
+    Süreç os._exit ile oturum kapatılmadan bitince C7x bazen kilitli kalıyor, sonraki çalıştırma
+    "Create state function failed" verip soğuk açılış gerektiriyordu (20 Aralık). Her adım en fazla
+    birkaç saniye beklenir: tiovx elemanları kapanışta takılabiliyor.
+    """
+    def birak():
+        try:
+            hat.set_state(Gst.State.NULL)
+        finally:
+            d.oturum = None
+            gc.collect()
+    th = threading.Thread(target=birak, daemon=True)
+    th.start()
+    th.join(5.0)
+    os._exit(0)
+
+
 def fov_olc(a, d, gimbal, appsink, kare_al, W, H):
     """Gimbal'i bilinen açılarla döndürüp sabit nesnenin görüntüde ne kadar kaydığına bakar."""
     def kutu_merkezi():
@@ -173,6 +198,10 @@ def main():
     p.add_argument("--kamera-ters-y", action="store_true",
                    help="takip yukarı-aşağı ters gidiyorsa (kamera baş aşağı takılı)")
     a = p.parse_args()
+    # SSH kopunca (SIGHUP) ya da kill ile (SIGTERM) de Ctrl+C gibi düzgün kapan: gimbal ortaya döner,
+    # PWM ve hızlandırıcı serbest kalır.
+    signal.signal(signal.SIGHUP, _kesme)
+    signal.signal(signal.SIGTERM, _kesme)
 
     import cv2
     from canli import Gst, Yayin, boru_hatti, isp_ayarla, kare_al
@@ -212,9 +241,7 @@ def main():
             fov_olc(a, d, gimbal, appsink, kare_al, W, H)
         finally:
             gimbal.kapat()
-        threading.Thread(target=lambda: hat.set_state(Gst.State.NULL), daemon=True).start()
-        time.sleep(3)
-        os._exit(0)
+        temiz_cik(hat, Gst, d)
 
     bas = time.monotonic()
     n = 0
@@ -291,9 +318,7 @@ def main():
             time.sleep(0.02)
         gimbal.kapat()
         print("PWM kapalı.", flush=True)
-    threading.Thread(target=lambda: hat.set_state(Gst.State.NULL), daemon=True).start()
-    time.sleep(3)
-    os._exit(0)
+    temiz_cik(hat, Gst, d)
 
 
 if __name__ == "__main__":
