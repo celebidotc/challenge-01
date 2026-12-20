@@ -22,8 +22,9 @@ dizi önü ve arkayı ayırt edemez; arkadan gelen ses aynanın öndeki karşıl
 Doğrulanmış kartlama (T3 Gemstone O1, ALSA hw:0,0, stereo S32_LE 44100 Hz):
     kanal 0 (sol slot) = mikrofon 1, fiziksel olarak SAĞDA
     kanal 1 (sağ slot) = mikrofon 2, fiziksel olarak SOLDA
-    kanal 1 seviyesi kanal 0'dan yaklaşık %25-35 düşük
-Bu yüzden varsayılanlar ``kanal_takas=True`` ve ``kazanclar=(1.0, 1.43)`` şeklindedir.
+    final düzenekte (20 Aralık 2026) kanal 1 seviyesi kanal 0'dan yaklaşık 1,4 kat yüksek
+    (16 Aralık'taki ilk düzenekte tersine %25-35 düşüktü)
+Bu yüzden varsayılanlar ``kanal_takas=True`` ve ``kazanclar=(1.0, 0.72)`` şeklindedir.
 """
 from __future__ import annotations
 
@@ -121,8 +122,8 @@ class SesYonAyar:
     # Ham kanal sırasını (sol, sağ) fiziksel sıraya çevirmek için True: kanal 0 sağdaki mikrofon.
     kanal_takas: bool = True
     # Ham kanal sırasına göre kazançlar (takastan ÖNCE uygulanır): (kanal 0, kanal 1).
-    # Kanal 1 yaklaşık %30 düşük olduğundan 1/0.70 ≈ 1.43.
-    kazanclar: Tuple[float, float] = (1.0, 1.43)
+    # Final düzenekte (20 Aralık 2026) kanal 1 yaklaşık 1,4 kat yüksek: 1/1.39 ≈ 0.72.
+    kazanclar: Tuple[float, float] = (1.0, 0.72)
     # Drone pervane sesinin baskın olduğu bant. Alt sınır oda uğultusunu ve DC'yi keser.
     bant_hz: Tuple[float, float] = (200.0, 8000.0)
     interp: int = 16

@@ -94,7 +94,7 @@ kayıtta her 125 ms'de bir bozulma oluyordu ve küçük tamponla `arecord` I/O h
   varsayılan olarak kanalları takas eder (`kanal_takas=True`). Mikrofonlar düzenekte yer
   değiştirirse bu test tekrarlanmalıdır.
 - **Kanal seviyeleri farklı:** Aynı ses kaynağında kanal 1, kanal 0'dan yaklaşık %25-35 düşük
-  çıktı. Kod kanal 1'e varsayılan olarak `1.43` kazanç uygular. Yeniden ölçmek için:
+  çıktı. Final düzenekte bu tersine döndü (aşağıda); kod artık kanal 1'e `0.72` kazanç uygular. Yeniden ölçmek için:
   `python3 takimlar/blacksea-antiuav/src/ses_yon_servo.py --kazanc-olc 5`.
 - **Uzaktan duyma (kapalı oda, telefondan orta seste drone sesi):** Sessizlikte RMS yaklaşık 850
   çıktı (24 bit ölçekte). Drone sesi 1 m'de 5-7 bin, 3 m'de 3,4-5 bin, 5 m'de 3,3-4,9 bin
@@ -104,3 +104,27 @@ kayıtta her 125 ms'de bir bozulma oluyordu ve küçük tamponla `arecord` I/O h
   varsayılanı bu değerdir (`mik_arasi_m = 0.21`, `--mik-arasi-cm 21`). Mikrofonlar yer değiştirirse
   yeniden ölçülüp girilmelidir, çünkü yön açısı doğrudan bu değere bağlıdır. 21 cm'de iki mikrofon
   arasındaki en büyük gecikme yaklaşık 27 örnektir (44100 Hz). Tam öndeki açı çözünürlüğü yaklaşık 2°'dir.
+
+## Final düzenekte yön testi (20 Aralık 2026)
+
+Mikrofonlar 21 cm arayla son yerlerine monte edildikten sonra kapalı odada telefondan drone sesi
+çalınarak 45 saniyelik kayıt alındı. Analiz 1 saniyelik bloklarla, GCC-PHAT ile yapıldı. Senaryo:
+sağ mikrofona yakın başla ve aynı hizada uzaklaş, aynı uzaklıkta sola geç, sola yaklaş, sonra
+ortadan yaklaşıp uzaklaş.
+
+| Aşama | Ölçülen açı (pozitif = sağ) |
+|---|---|
+| Sağ mikrofonun önünden uzaklaşma (1–11 s) | +31° → +4° (uzaklaştıkça öne doğru) |
+| Aynı uzaklıkta sola geçiş (12–22 s) | −4° → −53° |
+| Orta hizada uzaklaşma (26–39 s) | −3° ile +2° arası |
+
+- **Kanal eşleşmesi değişmedi:** Ses önce kanal 0'a ulaşıyor; kanal 0 sağdaki mikrofon.
+  `kanal_takas=True` doğru.
+- **Kanal seviyeleri tersine döndü:** Orta hizada kanal 1, kanal 0'dan yaklaşık 1,4 kat yüksek
+  çıktı (16 Aralık'ta %25-35 düşüktü). Varsayılan kazanç `0.72` yapıldı. GCC-PHAT faz farkına
+  baktığı için yön hesabı bu farktan etkilenmez; kazanç yalnızca seviye karşılaştırması içindir.
+- **İlk kayıtta kanal 1 tamamen sıfırdı** (mikrofon 2 veri göndermiyordu). Bağlantılar kontrol
+  edildikten sonraki ikinci kayıtta iki kanal da çalıştı; yukarıdaki sonuçlar bu kayıttandır.
+- Ses kesildikten sonraki sessiz saniyelerde düşük güvenle sabit −70° civarı bir yön çıktı
+  (ortamdaki başka bir gürültü kaynağı). Canlı koddaki sessizlik eşiği bu tür düşük seviyeli blokları
+  elemek içindir.

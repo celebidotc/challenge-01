@@ -1,7 +1,8 @@
 """ses_yon, servo_pwm ve ses_yon_servo için donanımsız testler.
 
 Sentetik stereo sinyaller kartın gerçek kanal düzeniyle üretilir:
-kanal 0 = SAĞDAKİ mikrofon, kanal 1 = SOLDAKİ mikrofon ve kanal 1 %30 daha kısık.
+kanal 0 = SAĞDAKİ mikrofon, kanal 1 = SOLDAKİ mikrofon ve kanal 1 1,39 kat yüksek
+(final düzenek, 20 Aralık 2026).
 
 Çalıştırma (repo kökünden):  python3 -m pytest takimlar/blacksea-antiuav/tests -q
 """
@@ -46,7 +47,7 @@ def kesirli_gecikme(x, gecikme_s, fs=FS):
     return np.fft.irfft(X * np.exp(-2j * np.pi * f * gecikme_s), nfft)[:n]
 
 
-def kart_stereo(aci_der, n=BLOK * 8, genlik=0.3, gurultu=0.003, kanal1_kazanc=0.7, seed=1,
+def kart_stereo(aci_der, n=BLOK * 8, genlik=0.3, gurultu=0.003, kanal1_kazanc=1.39, seed=1,
                 mik_arasi=D):
     """Kartın vereceği ham (n, 2) bloğu: kanal 0 = sağ mikrofon, kanal 1 = sol mikrofon."""
     rng = np.random.default_rng(seed)
@@ -60,7 +61,7 @@ def kart_stereo(aci_der, n=BLOK * 8, genlik=0.3, gurultu=0.003, kanal1_kazanc=0.
     return np.stack([sag, kanal1_kazanc * sol], axis=1)
 
 
-def sessizlik(n=BLOK, seviye=0.003, seed=7, kanal1_kazanc=0.7):
+def sessizlik(n=BLOK, seviye=0.003, seed=7, kanal1_kazanc=1.39):
     rng = np.random.default_rng(seed)
     x = seviye * rng.standard_normal((n, 2))
     x[:, 1] *= kanal1_kazanc
@@ -337,7 +338,7 @@ def test_canli_betik_kazanc_olcumu(tmp_path, capsys):
     wav_yaz(wav, kart_stereo(0, n=BLOK * 12, gurultu=0.0))
     args = ses_yon_servo.arguman_ayristir(["--wav", str(wav), "--kazanc-olc", "1"])
     assert ses_yon_servo.calistir(args, pan=servo_pwm.SahteServo()) == 0
-    assert "--kazanc1 1.43" in capsys.readouterr().out
+    assert "--kazanc1 0.72" in capsys.readouterr().out
 
 
 # ---------------------------------------------------------------------------
