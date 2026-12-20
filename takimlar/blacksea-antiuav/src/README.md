@@ -39,7 +39,7 @@ kanal 1 yaklaşık %30 daha kısık. Betiğin varsayılanları buna göredir (ka
 python3 takimlar/blacksea-antiuav/src/ses_yon_servo.py --kuru
 
 # Pan servosu pin 33'te (sysfs PWM root ister)
-sudo python3 takimlar/blacksea-antiuav/src/ses_yon_servo.py --mik-arasi-cm 12
+sudo python3 takimlar/blacksea-antiuav/src/ses_yon_servo.py --mik-arasi-cm 21
 
 # Kanal kazancını ölç: ses kaynağını iki mikrofonun tam ortasının önüne koy
 python3 takimlar/blacksea-antiuav/src/ses_yon_servo.py --kazanc-olc 5
@@ -47,7 +47,7 @@ python3 takimlar/blacksea-antiuav/src/ses_yon_servo.py --kazanc-olc 5
 
 Sık kullanılan ayarlar:
 
-- `--mik-arasi-cm`: iki mikrofonun merkezleri arası, cetvelle ölçüp girin (varsayılan 12).
+- `--mik-arasi-cm`: iki mikrofonun ses delikleri arası (varsayılan 21, final düzenekte ölçülen değer). Mikrofonlar yer değiştirirse yeniden ölçüp girin.
 - `--ters`: servo sesin tersi yöne dönüyorsa.
 - `--mod goreli`: mikrofonlar kamerayla birlikte dönüyorsa (varsayılan `mutlak`: mikrofonlar sabit).
 - `--esik`: sessizlik eşiği, gürültü tabanının katı (varsayılan 2.5; oda denemesinde drone sesi 5 m'de 4-6x idi).

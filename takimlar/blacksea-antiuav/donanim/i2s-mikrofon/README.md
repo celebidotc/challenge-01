@@ -100,6 +100,7 @@ kayıtta her 125 ms'de bir bozulma oluyordu ve küçük tamponla `arecord` I/O h
   çıktı (24 bit ölçekte). Drone sesi 1 m'de 5-7 bin, 3 m'de 3,4-5 bin, 5 m'de 3,3-4,9 bin
   çıktı. 5 m'de bile sinyal sessizliğin 4-6 katı. Odadaki yansımalar seviyeyi taşıdığı için
   açık havada daha düşük olması beklenir. Gerçek drone ile açık havada henüz denenmedi.
-- **Mikrofonlar arası mesafe henüz cetvelle ölçülmedi.** Kod 12 cm varsayıyor
-  (`mik_arasi_m = 0.12`). Ölçülen değer koda girilmelidir, çünkü yön açısı doğrudan bu değere
-  bağlıdır.
+- **Mikrofonlar arası mesafe 21 cm** (final düzenek, ses delikleri arası, 20 Aralık 2026). Kodun
+  varsayılanı bu değerdir (`mik_arasi_m = 0.21`, `--mik-arasi-cm 21`). Mikrofonlar yer değiştirirse
+  yeniden ölçülüp girilmelidir, çünkü yön açısı doğrudan bu değere bağlıdır. 21 cm'de iki mikrofon
+  arasındaki en büyük gecikme yaklaşık 27 örnektir (44100 Hz). Tam öndeki açı çözünürlüğü yaklaşık 2°'dir.
