@@ -29,6 +29,7 @@ from gimbal_senaryo import Gimbal, yumusak_git  # noqa: E402
 from servo_pwm import PAN_MAKS_US, PAN_MIN_US, PAN_PIN, TILT_PIN, SahteServo, SysfsServo  # noqa: E402
 from ses_yon import AciYumusatici, SesYonAyar, SesYonKestirici  # noqa: E402
 from ses_yon_servo import arecord_bloklari  # noqa: E402
+from izci import DUSUK_ESIK, IZCI_SURE_S, SablonIzci, kutu_sec  # noqa: E402
 from takip_mantik import KAMERA_YARI_FOV, Karar, SesOlayi  # noqa: E402
 
 # Kartta 20 Aralık 2026: final düzenekte mikrofon açısının işareti ters çıktı (sağdaki ses negatif).
@@ -174,11 +175,12 @@ def main():
     a = p.parse_args()
 
     import cv2
-    from canli import Gst, Yayin, boru_hatti, ciz, isp_ayarla, kare_al
+    from canli import Gst, Yayin, boru_hatti, isp_ayarla, kare_al
     from dedektor import Dedektor
 
     W, H = 640, 360
-    d = Dedektor(a.model, kip="c7x", skor_esigi=a.esik)
+    # Model düşük eşikle çalışır; asıl eşik (a.esik) kutu_sec'te uygulanır (takipteyken yakın zayıf kutular da sayılır)
+    d = Dedektor(a.model, kip="c7x", skor_esigi=min(a.esik, DUSUK_ESIK))
     if a.kuru:
         gimbal = Gimbal(SahteServo("pan"), SahteServo("tilt"))
     else:
@@ -217,6 +219,8 @@ def main():
     bas = time.monotonic()
     n = 0
     fps, son_kare_t = 0.0, time.monotonic()
+    izci = SablonIzci()
+    son_kutu, son_gercek_t = None, -1e9
     try:
         while a.sure <= 0 or time.monotonic() - bas < a.sure:
             bgr = kare_al(appsink, W, H)
@@ -228,9 +232,22 @@ def main():
             simdi = time.monotonic()
             fps = 0.9 * fps + 0.1 / max(simdi - son_kare_t, 1e-3)
             son_kare_t = simdi
+            # Kutu seçimi: model (eşik + takipte yakın zayıf kutular), yoksa şablon izci (en fazla 1 sn)
+            gri = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+            takipte = simdi - son_gercek_t < IZCI_SURE_S
+            secilen = kutu_sec(kutular, a.esik, son_kutu if takipte else None)
+            kaynak = None
+            if secilen is not None:
+                izci.baslat(gri, secilen[:4])
+                son_kutu, son_gercek_t, kaynak = tuple(secilen[:4]), simdi, f"DRONE {secilen[4]:.2f}"
+            elif takipte:
+                r = izci.guncelle(gri)
+                if r is not None:
+                    son_kutu, kaynak = r[0], f"izci {r[1]:.2f}"
+                    secilen = np.array([*r[0], r[1]])
             tespit = None
-            if len(kutular):
-                x0, y0, x1, y1, s = kutular[0]
+            if kaynak is not None:
+                x0, y0, x1, y1 = secilen[:4]
                 tespit = (((x0 + x1) / 2 - W / 2) / (W / 2) * (-1 if a.kamera_ters_x else 1),
                           ((y0 + y1) / 2 - H / 2) / (H / 2) * (-1 if a.kamera_ters_y else 1))
             with kilit:
@@ -251,11 +268,16 @@ def main():
             olas_y = "" if olas is None else f" drone-ses {olas:.2f}"
             ds_y = "BEKLE" if ds == "TARAMA" and not a.tarama else ds
             satir = (f"{ds_y:6s} | gimbal x {hedef[0]:+5.0f} y {hedef[1]:+4.0f} | ses {seviye:4.1f}x açı {aci_y}{olas_y}"
-                     f" | {'DRONE ' + format(kutular[0][4], '.2f') if len(kutular) else 'görüntü yok'} | model {ms:4.1f} ms | {fps:4.1f} fps")
+                     f" | {kaynak or 'görüntü yok'} | model {ms:4.1f} ms | {fps:4.1f} fps")
             sys.stdout.write("\r\033[K" + satir)
             sys.stdout.flush()
             if yayin:
-                g = ciz(bgr.copy(), kutular)
+                g = bgr.copy()
+                if kaynak is not None:
+                    renk = (0, 0, 255) if kaynak.startswith("DRONE") else (0, 255, 255)  # kırmızı model, sarı izci
+                    x0, y0, x1, y1 = (int(v) for v in secilen[:4])
+                    cv2.rectangle(g, (x0, y0), (x1, y1), renk, 2)
+                    cv2.putText(g, kaynak, (x0, max(12, y0 - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, renk, 1)
                 cv2.drawMarker(g, (W // 2, H // 2), (0, 255, 255), cv2.MARKER_CROSS, 20, 1)
                 cv2.putText(g, satir[:70], (8, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 255, 0), 1)
                 yayin.gonder(g)

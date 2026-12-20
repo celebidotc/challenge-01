@@ -1,0 +1,55 @@
+"""izci.py: düşük skorlu yakın kutu kabulü ve şablon izci."""
+import os
+import sys
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
+
+from izci import SablonIzci, kutu_sec  # noqa: E402
+
+
+def test_esigi_gecen_kutu_secilir():
+    k = np.array([[10, 10, 30, 30, 0.6], [100, 100, 120, 120, 0.2]])
+    assert kutu_sec(k, 0.3, None)[4] == 0.6
+
+
+def test_takipte_yakin_zayif_kutu_kabul_uzak_zayif_ret():
+    onceki = (100, 100, 130, 130)
+    yakin = np.array([[110, 105, 140, 135, 0.18]])
+    uzak = np.array([[400, 300, 430, 330, 0.25]])
+    assert kutu_sec(yakin, 0.3, onceki) is not None
+    assert kutu_sec(uzak, 0.3, onceki) is None
+    assert kutu_sec(yakin, 0.3, None) is None  # takip yokken zayıf kutu kabul edilmez
+
+
+def _sahne(cx, cy, rng):
+    g = (rng.random((360, 640)) * 60).astype(np.uint8)
+    yy, xx = np.mgrid[-15:15, -20:20]
+    leke = (120 + 100 * np.sin(xx / 3.0) * np.cos(yy / 4.0)).clip(0, 255).astype(np.uint8)
+    g[cy - 15:cy + 15, cx - 20:cx + 20] = leke
+    return g
+
+
+def test_sablon_izci_hareket_eden_nesneyi_surer():
+    pytest.importorskip("cv2")
+    rng = np.random.default_rng(0)
+    iz = SablonIzci()
+    iz.baslat(_sahne(200, 150, rng), (180, 135, 220, 165))
+    cx = 200
+    for _ in range(10):  # kare başına 8 piksel sağa
+        cx += 8
+        r = iz.guncelle(_sahne(cx, 150, rng))
+        assert r is not None
+        (x0, y0, x1, y1), skor = r
+        assert abs((x0 + x1) / 2 - cx) <= 2 and abs((y0 + y1) / 2 - 150) <= 2
+
+
+def test_sablon_izci_nesne_yoksa_kaybeder():
+    pytest.importorskip("cv2")
+    rng = np.random.default_rng(1)
+    iz = SablonIzci()
+    iz.baslat(_sahne(200, 150, rng), (180, 135, 220, 165))
+    bos = (rng.random((360, 640)) * 60).astype(np.uint8)
+    assert iz.guncelle(bos) is None
