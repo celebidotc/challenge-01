@@ -37,13 +37,15 @@ def main():
     ap.add_argument("--model", required=True)
     ap.add_argument("--esik", type=float, default=0.5)
     ap.add_argument("--adim", type=float, default=0.5, help="pencere adımı (sn)")
+    ap.add_argument("--atla", type=float, default=0.0,
+                    help="kaydın başından atlanacak süre (sn); INMP441 kayıtlarında ilk ~1 sn DC oturma geçişi var")
     a = ap.parse_args()
 
     import onnxruntime as ort
     s = ort.InferenceSession(a.model, providers=["CPUExecutionProvider"])
     adim = int(a.adim * so.ORNEK_HIZI)
     for yol in a.dosyalar:
-        x = oku(yol)
+        x = oku(yol)[int(a.atla * so.ORNEK_HIZI):]
         if x.size < so.SURE:
             print(f"{yol}: 1 saniyeden kısa, atlandı")
             continue
