@@ -18,7 +18,8 @@ import numpy as np
 
 Kutu = Tuple[float, float, float, float]  # x0, y0, x1, y1 (piksel)
 
-DUSUK_ESIK = 0.12      # takip sürerken son konuma yakın kutular için kabul edilen en düşük skor
+DUSUK_ESIK = 0.21      # takip sürerken son konuma yakın kutular için en düşük skor (0,12 parazit yapıyordu;
+                       # 20 Aralık: eski eşik 0,3 ile 0,12'nin ortası)
 YAKINLIK = 1.5         # "yakın": merkezler arası uzaklık <= YAKINLIK * kutu boyu
 IZCI_ESIK = 0.55       # şablon eşleme benzerliği bunun altındaysa izci "kaybettim" der
 IZCI_ARAMA = 1.5       # arama penceresi: son konumun çevresinde kutu boyunun bu katı

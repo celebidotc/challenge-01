@@ -266,7 +266,9 @@ def main():
             kaynak = None
             if secilen is not None:
                 izci.baslat(gri, secilen[:4])
-                son_kutu, son_gercek_t, kaynak = tuple(secilen[:4]), simdi, f"DRONE {secilen[4]:.2f}"
+                son_kutu, kaynak = tuple(secilen[:4]), f"DRONE {secilen[4]:.2f}"
+                if secilen[4] >= a.esik:  # yalnızca eşiği geçen tespit takip süresini uzatır: zayıf
+                    son_gercek_t = simdi  # kutular zincirleme parazite kilitlenmesin
             elif takipte:
                 r = izci.guncelle(gri)
                 if r is not None:
