@@ -33,8 +33,8 @@ sudo python3 takimlar/blacksea-antiuav/src/servo_deneme.py
 
 Mikrofonlar: iki INMP441, doğrudan kartın I2S (McASP0) hattında (kurulum: `../donanim/i2s-mikrofon/`), ALSA `hw:0,0`, stereo S32_LE 44100 Hz (24 bit veri üst bitlerde).
 Kartta doğrulanan kanal düzeni: kanal 0 fiziksel olarak SAĞDAKİ, kanal 1 SOLDAKİ mikrofon;
-kanal 1 yaklaşık %30 daha kısık. Betiğin varsayılanları buna göredir (kanal takası açık,
-`--kazanc1 1.43`). Açı kuralı: 0° tam ön, pozitif açı sağ.
+final düzenekte (20 Aralık 2026) kanal 1 yaklaşık 1,4 kat daha yüksek. Betiğin varsayılanları buna göredir
+(kanal takası açık, `--kazanc1 0.72`). Açı kuralı: 0° tam ön, pozitif açı sağ.
 
 ```bash
 # Servo olmadan açıları izle (ilk 1 saniye ortam sessiz olmalı: gürültü tabanı ölçülür)
