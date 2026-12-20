@@ -191,14 +191,23 @@ class SesYonKestirici:
         degerler = []
         for b in bloklar:
             sol, sag = self.sol_sag(b)
-            degerler.append(0.5 * (_rms(sol) + _rms(sag)))
+            degerler.append(self._seviye(sol, sag))
         self.taban = max(float(np.median(degerler)), self.ayar.min_rms)
         return self.taban
+
+    def _seviye(self, sol: np.ndarray, sag: np.ndarray) -> float:
+        """Ses seviyesi: yalnızca bant_hz içindeki (200-8000 Hz) enerjinin RMS'i.
+
+        INMP441 çıkışındaki DC kayması ve şebeke/elektrik uğultusu ham RMS'i şişirip
+        gerçek sesi gürültü tabanının içinde boğuyordu; bant dışını saymamak bunu önler.
+        """
+        b = self.ayar.bant_hz
+        return 0.5 * (_bant_rms(sol, self.ayar.fs, b) + _bant_rms(sag, self.ayar.fs, b))
 
     def isle(self, blok: np.ndarray) -> YonSonucu:
         a = self.ayar
         sol, sag = self.sol_sag(blok)
-        rms = 0.5 * (_rms(sol) + _rms(sag))
+        rms = self._seviye(sol, sag)
         taban = self.taban if self.taban is not None else max(rms, a.min_rms)
         sesli = rms >= a.esik_orani * max(taban, a.min_rms)
         self._taban_guncelle(rms, sesli)
@@ -214,6 +223,21 @@ class SesYonKestirici:
 
 def _rms(x: np.ndarray) -> float:
     return float(np.sqrt(np.mean(np.square(x)))) if len(x) else 0.0
+
+
+def _bant_rms(x: np.ndarray, fs: int, bant_hz: Optional[Tuple[float, float]]) -> float:
+    """Sinyalin yalnızca ``bant_hz`` aralığındaki bileşenlerinin RMS'i (DC ve uğultu hariç)."""
+    if len(x) == 0:
+        return 0.0
+    if bant_hz is None:
+        return _rms(x - np.mean(x))
+    # Ortalama çıkarılır ve Hann penceresi uygulanır: büyük DC/uğultu bileşeni pencere
+    # kenarlarından bant içine sızmasın. 1.633 Hann'ın RMS kaybını telafi eder.
+    w = np.hanning(len(x))
+    X = np.fft.rfft((x - np.mean(x)) * w)
+    f = np.fft.rfftfreq(len(x), 1.0 / fs)
+    X[(f < bant_hz[0]) | (f > bant_hz[1])] = 0.0
+    return 1.633 * _rms(np.fft.irfft(X, len(x)))
 
 
 def kazanc_olc(bloklar: Sequence[np.ndarray]) -> Tuple[float, float]:
