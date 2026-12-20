@@ -1,0 +1,88 @@
+{
+ "en_iyi_epoch": 8,
+ "dogrulama": {
+  "esik": 0.5,
+  "dogruluk": 0.9919,
+  "precision": 0.9894,
+  "recall": 0.9946,
+  "f1": 0.992,
+  "roc_auc": 0.9997,
+  "tp": 1115,
+  "fp": 12,
+  "fn": 6,
+  "tn": 1089
+ },
+ "test": {
+  "esik": 0.5,
+  "dogruluk": 0.9888,
+  "precision": 0.9838,
+  "recall": 0.994,
+  "f1": 0.9889,
+  "roc_auc": 0.9993,
+  "tp": 1154,
+  "fp": 19,
+  "fn": 7,
+  "tn": 1142
+ },
+ "test_kirilim": {
+  "drone_menzile_gore_recall": {
+   "0-25m": {
+    "adet": 91,
+    "recall": 1.0
+   },
+   "25-50m": {
+    "adet": 20,
+    "recall": 1.0
+   },
+   "50-100m": {
+    "adet": 846,
+    "recall": 0.9917
+   },
+   "100-150m": {
+    "adet": 65,
+    "recall": 1.0
+   },
+   "150-m": {
+    "adet": 139,
+    "recall": 1.0
+   }
+  },
+  "drone_modeline_gore_recall": {
+   "MINI": {
+    "adet": 660,
+    "recall": 0.9894
+   },
+   "PRO4": {
+    "adet": 501,
+    "recall": 1.0
+   }
+  },
+  "drone_yok_turune_gore_yanlis_alarm": {
+   "musan_music": {
+    "adet": 268,
+    "oran": 0.0
+   },
+   "musan_noise": {
+    "adet": 536,
+    "oran": 0.0317
+   },
+   "musan_speech": {
+    "adet": 357,
+    "oran": 0.0056
+   }
+  }
+ },
+ "test_drone_0dB_gurultulu": {
+  "esik": 0.5,
+  "dogruluk": 0.8092,
+  "precision": 0.9699,
+  "recall": 0.6382,
+  "f1": 0.7699,
+  "roc_auc": 0.9527,
+  "tp": 741,
+  "fp": 23,
+  "fn": 420,
+  "tn": 1138
+ },
+ "not": "Eşik 0,5. Test bölümü model seçiminde kullanılmadı. 0 dB testi: test drone kayıtlarına test bölümündeki drone'suz seslerden biri eşit güçte eklendi."
+}

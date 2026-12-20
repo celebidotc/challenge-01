@@ -1,6 +1,6 @@
 # Sesle yönelen, görüntüyle doğrulayan drone tespit ve takip sistemi
 
-> **Durum:** Görüntü modeli eğitildi ve kartta test setiyle ölçüldü; mikrofonlar, ses yönü kodu ve servolar kartta denendi. "(yapılacak)" yazan bölümler henüz tamamlanmamış işlerdir.
+> **Durum:** Görüntü modeli eğitildi ve kartta test setiyle ölçüldü; ses modeli eğitildi ve DDL test oturumları ile kendi mikrofon kayıtlarımızda ölçüldü; mikrofonlar, ses yönü kodu ve servolar kartta denendi. "(yapılacak)" yazan bölümler henüz tamamlanmamış işlerdir.
 
 İki mikrofonla pervane sesinin geldiği yönü bulup kamerayı o yöne çeviren, görüntüde drone'u tespit edip iki servolu pan-tilt düzeneğiyle kadrajın ortasında tutan, iki yapay zekâ modelini (ses ve görüntü) T3 Gemstone O1'in hızlandırıcısında çalıştıran bir sistem.
 
@@ -95,14 +95,14 @@ Sistemde kendi eğittiğimiz iki model hızlandırıcıda çalışır.
 
 **2. Ses modeli: drone sesi sınıflandırma**
 
-- **Mimari:** (yapılacak) Log-mel spektrogram girişli küçük bir CNN.
-- **Model biçimi:** ONNX, TIDL ile AM67A (C7x) için derlenmiş.
+- **Mimari:** 1 sn, 16 kHz tek kanal ses → log-mel spektrogram (64 mel × 96 kare) → küçük CNN (4 blok Conv-BN-ReLU-MaxPool, 16/32/64/128 kanal, global ortalama havuzlama, 2 çıkışlı tam bağlı katman; 293.970 parametre). Sıfırdan eğitildi, hazır model kullanılmadı.
+- **Model biçimi:** ONNX (opset 11), `model/drone_ses/ses_dedektor.onnx`; giriş `logmel` [1,1,64,96], çıkış `logit` [1,2] (softmax'in 2. elemanı = drone olasılığı). Kartta onnxruntime ile **ARM CPU'da** çalışır; TIDL ile C7x için derlenmedi (aşağıya bakın).
 - **Görev türü:** Ses sınıflandırma (drone sesi var / yok).
-- **Başarım metriği ve gerekçesi:** (yapılacak, önerilen) **Doğruluk ve F1.** Ses modeli kamerayı yönlendirme kararını verir; yanlış alarm kamerayı boşa çevirir, kaçırma ise drone'u fark etmemek demektir. F1 ikisini birlikte ölçer.
-- **Eğitim verisi:** Drone var: DDL gerçek drone ses kayıtları (CC BY 4.0). Drone yok: MUSAN ve Speech Commands arka plan sesleri (DDL'de drone'suz kayıt yok). Ayrıntı, atıf ve kısayol öğrenmeye karşı alınan önlemler: [`training/ses/README.md`](training/ses/README.md). Kendi drone'umuzun INMP441 kayıtları alındığında eklenecek.
-- **Test verisi:** (yapılacak) `test-seti/ses/` altında, eğitimde kullanılmamış kayıtlar.
-- **Eğitim süreci:** (yapılacak) PC'de; betikler `training/` altında.
-- **Hızlandırıcıda / CPU'da çalışan kısım:** (yapılacak) CNN C7x'te; spektrogram hesabı ve GCC-PHAT yön bulma ARM CPU'da; ses I2S ile doğrudan karta gelir; servo PWM üretimi de T3-GEM-O1'de.
+- **Başarım metriği ve gerekçesi:** **F1 (eşik 0,5)**, yanında precision, recall ve ROC AUC. Ses modeli kamerayı yönlendirme kararını verir; yanlış alarm kamerayı boşa çevirir, kaçırma ise drone'u fark etmemek demektir. F1 ikisini birlikte ölçer. Gerçek mikrofonla ayrıca drone'suz kayıtta yanlış alarm oranı ve drone'lu kayıtta yakalama oranı ölçüldü.
+- **Eğitim verisi:** Drone var: DDL gerçek drone ses kayıtlarının eğitim oturumları (CC BY 4.0) ve kendi drone'umuzun INMP441 kayıtları (≈2,2 dk). Drone yok: MUSAN ve Speech Commands arka plan sesleri (DDL'de drone'suz kayıt yok), kendi INMP441 ortam kayıtlarımız (≈2,8 dk) ve anında üretilen renkli gürültü. Ayrıntı, atıf ve kısayol öğrenmeye karşı alınan önlemler: [`training/ses/README.md`](training/ses/README.md).
+- **Test verisi:** (1) DDL'nin 6 test oturumu (2.322 adet 1 sn pencere; drone var 1.161, drone yok 1.161 MUSAN test dosyalarından). Oturum bazında ayrıldı; eğitimde ve model seçiminde kullanılmadı. (2) Eğitimde kullanılmamış, ayrı alınmış iki INMP441 kaydı (30 sn drone'suz oda, 30 sn drone) ve bir telefon kaydı. Ham ses repoda yoktur (DDL 12,6 GB; kendi kayıtlarımızda kişisel ses var).
+- **Eğitim süreci:** PC'de (RTX 3050 4 GB, WSL2), PyTorch, 30 epoch × 25.600 rastgele örnek, batch 128, AdamW (lr 2e-3), ≈24 dk. En iyi epoch (8) yalnızca doğrulama F1'i ile seçildi. Betikler: [`training/ses/`](training/ses/).
+- **Hızlandırıcıda / CPU'da çalışan kısım:** Ses modeli, spektrogram hesabı ve GCC-PHAT yön bulma ARM CPU'da; ses I2S ile doğrudan karta gelir; servo PWM üretimi de T3-GEM-O1'de. C7x görüntü modeline ayrılmıştır. Ses modeli küçük olduğu (≈0,3 M parametre, saniyede birkaç pencere) ve TIDL derlemesine yarışma süresi içinde zaman kalmadığı için C7x'e taşınmadı; katmanları (Conv, BatchNorm, ReLU, MaxPool, GlobalAveragePool, Gemm) TIDL'in desteklediği türdendir. Kartta CPU gecikmesi: (yapılacak, ölçülmedi).
 
 ### Veri setleri
 
@@ -112,13 +112,13 @@ Sistemde kendi eğittiğimiz iki model hızlandırıcıda çalışır.
 |---|---|---|---|---|---|
 | DUT Anti-UAV, tespit bölümü | [github.com/wangdongdut/DUT-Anti-UAV](https://github.com/wangdongdut/DUT-Anti-UAV) | 10.000 RGB görüntü (5.200 eğitim, 2.600 doğrulama, 2.200 test), çoğu 1920×1080. Dış mekânda gökyüzü, bina ve ağaç önünde farklı boy ve uzaklıkta drone'lar. Tek sınıf (UAV). | Pascal VOC XML kutular. Eğitim için COCO JSON'a, test seti için YOLO biçimine çevrildi (`training/gorsel/dut_voc2coco.py`). | Apache-2.0 | Eğitim: train bölümü. Model seçimi: val bölümü. `test-seti/`: test bölümünden sabit tohumla 500 görüntü. |
 
-| DDL: Drone Detection and Localization using sound, gerçek kayıtlar (`MLSP_2022_Real_Data.zip`) | [zenodo.org/record/6459183](https://zenodo.org/record/6459183), DOI [10.5281/zenodo.6459183](https://doi.org/10.5281/zenodo.6459183) | 12,6 GB. İngiltere'de kırsal (Port Talbot) ve banliyö (Guildford) ortamında, 8 kanallı mikrofon dizisiyle 96 kHz'te kaydedilmiş 100 ms'lik WAV parçaları. DJI Mini 2 ve DJI Phantom 4 Pro, 20–275 m uzaklıkta; ayrıca drone'suz arka plan oturumları. | Etiket dosya adında: drone modeli (`MINI` / `PRO4` / drone yok `XXXX`), yön, uzaklık, irtifa. | CC BY 4.0 | Ses modeli (yapılıyor): drone var / yok sınıfları. |
+| DDL: Drone Detection and Localization using sound, gerçek kayıtlar (`MLSP_2022_Real_Data.zip`) | [zenodo.org/record/6459183](https://zenodo.org/record/6459183), DOI [10.5281/zenodo.6459183](https://doi.org/10.5281/zenodo.6459183) | 12,6 GB. İngiltere'de kırsal (Port Talbot) ve banliyö (Guildford) ortamında, 8 kanallı mikrofon dizisiyle 96 kHz'te kaydedilmiş 100 ms'lik WAV parçaları. DJI Mini 2 ve DJI Phantom 4 Pro, 0–250 m uzaklıkta, 36 oturum, 62.103 parça. Arşivde drone'suz kayıt yoktur (bütün dosya adları `MINI` ya da `PRO4`; sayılarak doğrulandı). Boş, süresi bozuk ve irtifası ≤ 5 m olan dosyalar çıkarıldı, 57.953 parça kullanıldı. | Etiket dosya adında: drone modeli (`MINI` / `PRO4`), yön, uzaklık, irtifa. | CC BY 4.0 | Ses modeli: drone var sınıfı. Oturum bazında 25 eğitim / 5 doğrulama / 6 test oturumu. |
 
 | MUSAN: `noise` tamamı, `speech` ve `music` bir kısmı | [openslr.org/17](https://openslr.org/17) | Toplam 11 GB'lık derlemeden: ≈6 saat ortam ve teknik gürültü (rüzgâr, yağmur, araba, gök gürültüsü, ayak sesi, hayvan sesleri), en çok 5'er saat konuşma ve müzik. 16 kHz WAV. | Klasör adı = tür; hepsi "drone yok". | CC BY 4.0 / kamu malı | Ses modeli: drone yok sınıfı. Dosya bazında %70 / %15 / %15 bölündü. |
 | Speech Commands v0.02, `_background_noise_` | [arXiv:1804.03209](https://arxiv.org/abs/1804.03209) | 6 dosya, ≈5 dk arka plan sesi (beyaz/pembe gürültü, musluk, bulaşık, egzersiz bisikleti). | "Drone yok". | CC BY 4.0 | Ses modeli: drone yok sınıfı. |
 
 - **DDL atfı (CC BY 4.0 gereği):** S. Safavi, Ö. Çaylı, M. A. Safavi, B. Cook, W. Wang, "DDL: Dataset and Baseline Methods for Drone Detection and Localization Using Sound", Zenodo, 2023, DOI 10.5281/zenodo.6459183; makale: IEEE MLSP 2025. Veri değiştirilmeden kullanılır; eğitim betiği kayıtları tek kanala indirip 16 kHz'e örnekler ve log-mel spektrograma çevirir. Ham veri repoda yoktur.
-- **Ses modeli için kendi kayıtlarımız:** henüz yok. Kendi drone'umuzun ve ortamın INMP441 ile kayıtları alındığında bu tabloya eklenecek.
+- **Ses modeli için kendi kayıtlarımız (20 Aralık 2026, karttaki INMP441 mikrofonlarla, 44,1 kHz stereo, 16 kHz tek kanala indirildi):** Eğitim: drone yok 4 × 45 sn (sessiz oda, konuşma, fan, müzik; her kaydın ilk 1,5 sn'si mikrofon açılış geçişi olduğu için, müzik kaydının ayrıca son 5 sn'si atıldı; ≈2,8 dk) ve kendi drone'umuz 3 × 45 sn (yakın, orta, uzak; ≈2,2 dk). Test (eğitimde hiç kullanılmadı, ayrı alındı): 30 sn drone'suz oda, 30 sn drone. Ayrıca telefonla 50 sn'lik bir kayıt (0–10 sn drone yok, 10–30 sn yakın, 30–50 sn uzak). Etiket: kayıt başına (dosya = sınıf). Kişisel ses içerdiği için repoya konmadı.
 - **Bilerek kullanılmayan set:** Al-Emadi DroneAudioDataset. Lisansı drone tespiti ve takibini içeren güvenlik amaçlı kullanımı ve yeniden dağıtımı yasaklıyor.
 
 ## Sonuçlar
@@ -132,7 +132,7 @@ Görüntü modeli, kartta (T3-GEM-O1, C7x) `src/degerlendir.py` ile `test-seti/`
 | Precision / recall (skor ≥ 0,3) | 0,812 / 0,893 |
 | Görüntü modeli FPS (C7x) | 29,6 |
 | Görüntü modeli gecikmesi ortalama / p95 (ms) | 33,8 / 35,1 |
-| Drone sesi F1 | (yapılacak) |
+| Drone sesi F1 (DDL test oturumları, PC'de ONNX) | **0,989** (precision 0,984, recall 0,994, ROC AUC 0,999) |
 
 Doğrulama bölümünde (DUT val, PC'de TIDL emülasyonu, 300 kare) aynı 8-bit derlenmiş model AP50 %95,5 verdi. Test bölümündeki düşüş, test bölümünün farklı sahne ve mesafelerden oluşmasından kaynaklanır; raporladığımız değer test setindekidir.
 
@@ -179,7 +179,7 @@ Aynı ONNX modeli, aynı test görüntüleri ve aynı 640×640 girişle, kartta 
 | Yalnız CPU (4× ARM Cortex-A53, onnxruntime CPU) | 1489,8 / 1500,5 | 0,7 | 1499,2 | 0,7 | 30 |
 | C7x/MMA hızlandırıcı (TIDL, 8-bit) | 33,7 / 34,8 | 29,7 | 40,9 | 24,5 | 200 |
 
-Hızlandırıcı model çıkarımını **44 kat** hızlandırıyor. CPU'da 0,7 FPS ile drone takibi mümkün değil (drone iki kare arasında kadrajdan çıkar); C7x'te ~30 FPS takip döngüsüne yetiyor. (yapılacak: ses modeli eklendiğinde iki modelin aynı / ayrı C7x çekirdeklerinde ölçümü.)
+Hızlandırıcı model çıkarımını **44 kat** hızlandırıyor. CPU'da 0,7 FPS ile drone takibi mümkün değil (drone iki kare arasında kadrajdan çıkar); C7x'te ~30 FPS takip döngüsüne yetiyor. Ses modeli C7x'e taşınmadı; CPU'da çalışır (ayrıntı: "2. Ses modeli").
 
 ### Canlı kamera denemesi (kartta)
 
@@ -200,7 +200,9 @@ Yukarıdaki sonuçlar bir prototip için güçlüdür, ancak sahadaki bir sistem
 - **Yanlış alarm oranı:** Test setindeki her görüntüde drone vardır. Drone'suz uzun bir videoda saat başına yanlış alarm sayısı ölçülmedi; canlı denemede tekil yanlış alarmlar görüldü.
 - **Kare kare değerlendirme:** Metrikler tek tek görüntüler içindir. Kareler arası takip (Kalman filtresi) henüz yoktur; hareket bulanıklığında tespit kesilmesini takipçinin köprülemesi planlanıyor.
 - **Kutu sınırı:** IoU ≥ 0,5 kuralı gereği drone'un üzerinde olup kutusu tam oturmayan tespitler hem yanlış alarm hem kaçırma sayılır. mAP@0.5:0.95'in (0,378) düşük olması kutu sınırlarının hassas olmadığını gösterir; kamerayı drone'a çevirmek için bu yeterlidir, hassas ölçüm için değildir.
-- **Ses modeli:** Henüz eğitilmedi; ses ile yönelme ve görüntü ile doğrulama birlikte test edilmedi.
+- **Ses modeli, gerçek mikrofonda yanlış alarm:** DDL test oturumlarında F1 0,989'dur, ama bu kayıtlar eğitimdekiyle aynı mikrofon dizisinden gelir. Kendi INMP441 test kayıtlarımızda drone'lu kaydın pencerelerinin %100'ü yakalandı, drone'suz oda kaydında ise pencerelerin **%32'si yanlış alarm** verdi (birlikte F1 ≈ 0,86). Bu yüzden ses modeli tek başına karar vermez: yalnızca kamerayı çevirir, drone'u görüntü modeli doğrular. Gürültü drone sesiyle eşit güçteyken (0 dB) recall 0,64'e düşüyor.
+- **Ses modeli seçimi:** Üç eğitim yapıldı (ayrıntı ve sonuçlar: [`training/ses/README.md`](training/ses/README.md)). Yalnız DDL + MUSAN ile eğitilen ilk model oda kaydında %97 yanlış alarm verdi (kayıt düzeneğini öğrenmişti); kendi ortam kayıtlarıyla ikincisi kendi drone'umuzu %5 yakaladı; kendi drone kayıtlarıyla üçüncüsü kullanılıyor. Seçim gerçek mikrofon test kayıtlarına bakılarak yapıldığı için bu kayıtlardaki sonuçlar seçim yanlılığı taşır; bu kayıtlar çok kısadır (30'ar sn, tek oda, tek gün).
+- **Ses ile yönelme ve görüntü ile doğrulama** birlikte, sahada ölçülerek test edilmedi.
 
 Sahaya geçiş için sıradaki adımlar: kendi kameramızla ayrı bir günde çekilmiş, eğitimde hiç kullanılmamış bir test seti; drone'suz videolarda yanlış alarm ölçümü; Kalman takipçisi; gün ışığında hareketli drone denemesi.
 
