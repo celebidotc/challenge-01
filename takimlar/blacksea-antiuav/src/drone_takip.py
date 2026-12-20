@@ -237,6 +237,9 @@ def main():
                 hedef = karar.adim(time.monotonic(), tespit)
                 ds = karar.durum
                 seviye, aci, olas = durum["ses"]
+                olaylar, karar.olaylar = karar.olaylar, []
+            for o in olaylar:
+                print(f"\n[{time.monotonic() - bas:6.1f} s] {o}", flush=True)
             if ds != onceki_ds:  # geçişler kalıcı satır olarak yazılsın (teşhis için)
                 kutu = "" if tespit is None else f" (kutu x {tespit[0]:+.2f} y {tespit[1]:+.2f})"
                 if ds == "SES":

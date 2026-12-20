@@ -33,7 +33,7 @@ TARAMA, SES, TAKIP = "TARAMA", "SES", "TAKIP"
 # Tarama rotası (gimbal_senaryo ile aynı köşeler) ve hızı
 # Kameranın dikey görüşü dar (~±11°): tarama, aralarında 20° olan üç yatay sıra halinde yapılır
 # (drone genelde ufkun üstünde olur). Eski köşe rotası (±45) aradaki bantları hiç görmüyordu.
-TARAMA_NOKTALARI: List[Nokta] = [(-90.0, 25.0), (90.0, 25.0), (90.0, 5.0), (-90.0, 5.0), (-90.0, -15.0), (90.0, -15.0)]
+TARAMA_NOKTALARI: List[Nokta] = [(-90.0, 20.0), (90.0, 20.0), (90.0, 0.0), (-90.0, 0.0), (-90.0, -20.0), (90.0, -20.0)]
 TARAMA_HIZ_DPS = 30.0
 
 # Ses kararlılık kuralı
@@ -43,7 +43,7 @@ SES_ACI_ARALIK = 20.0
 SES_MODEL_ESIK = 0.5
 SES_ZAMAN_ASIMI_S = 4.0
 SES_HIZ_DPS = 90.0          # sese dönüş hızı
-SES_TILT_SEVIYELER = (15.0, 0.0, 30.0)  # sesin yönündeyken tilt bu seviyelerde sırayla bekler
+SES_TILT_SEVIYELER = (10.0, 0.0, 25.0)  # sesin yönündeyken tilt bu seviyelerde sırayla bekler
 SES_TILT_BEKLE_S = 1.5    # her seviyede bekleme (servo dururken mikrofon temiz dinler, kamera net görür)
 SES_TILT_HIZ_DPS = 30.0
 SES_SUSTUR_S = 0.3        # SES durumunda gimbal son bu kadar sürede döndüyse ses açısı yok sayılır:
@@ -71,7 +71,7 @@ TAHMIN_S = 0.3          # tespit kaçınca en fazla bu kadar süre tahmine göre
 # Dur-bak-dön takibi (varsayılan): gimbal durur, kamera gecikmesi geçince taze karedeki kutuya göre
 # hedefi hesaplar, oraya hızla döner, yine durur. Sürekli takipte gecikme ve bulanıklık yüzünden elde
 # yavaş gezdirilen drone bile kaçıyordu (20 Aralık kart denemesi).
-ADIM_HIZ_DPS = 120.0     # hedefe dönüş hızı
+ADIM_HIZ_DPS = 60.0      # hedefe dönüş hızı (yumuşak başlayıp yavaşlayarak)
 ADIM_YERLESME_S = 0.25   # durduktan sonra servo titreşiminin sönmesi için bekleme (kamera gecikmesine ek)
 ADIM_OLU_BOLGE = 2.0     # derece: hedef bundan yakınsa dönme
 ADIM_ONGORU_S = 0.3      # iki bakış arasındaki drone hızıyla bu kadar ileriyi hedefle
@@ -81,7 +81,7 @@ GORUNTU_GECIKME_S = 0.2   # kamera + model gecikmesi: kare, gimbal'in bu kadar �
                           # ve takip kendini besleyip drone'u aşar (20 Aralık kart denemesi).
 
 
-Y_UST = 35.0  # tilt yukarı sınırı: +45 tavana bakıyordu, kartta 10° azaltıldı (20 Aralık)
+Y_UST = 30.0  # tilt yukarı sınırı: +45 tavana bakıyordu; kartta önce 35'e, sonra %15 daha (30) indirildi (20 Aralık)
 
 
 def _kirp(n: Nokta) -> Nokta:
@@ -142,6 +142,8 @@ class Karar:
     takip_kip: str = "adim"        # "adim": dur-bak-dön; "surekli": her karede düzelt (Kalman)
     _adim_hedef: Optional[Nokta] = None
     _son_bakis: Optional[Tuple[float, Nokta]] = None
+    _adim_bas: Optional[Nokta] = None
+    olaylar: List[str] = field(default_factory=list)   # teşhis satırları (canlı uygulama ekrana yazar)
     durum: str = TARAMA
     konum: Nokta = (0.0, 0.0)
     _ses: Deque[Tuple[float, Optional[float], Optional[float], float]] = field(default_factory=deque)
@@ -277,7 +279,11 @@ class Karar:
     def _adim_takip(self, t: float, dt: float, tespit: Optional[Tuple[float, float]], x: float, y: float) -> Nokta:
         if self._adim_hedef is not None:  # hedefe dönülüyor: bu sırada gelen kareler eski/bulanık, yok say
             hx, hy = self._adim_hedef
-            m = ADIM_HIZ_DPS * dt
+            # yumuşak hareket: hedefe yaklaştıkça yavaşla (en az %25 hız), servo sarsılmasın
+            bx, by = self._adim_bas or (x, y)
+            toplam = max(math.hypot(hx - bx, hy - by), 1e-6)
+            kalan = math.hypot(hx - x, hy - y)
+            m = ADIM_HIZ_DPS * dt * max(0.25, min(1.0, 2.0 * kalan / toplam))
             x, y = _yaklas(x, hx, m), _yaklas(y, hy, m)
             if abs(x - hx) < 1e-6 and abs(y - hy) < 1e-6:
                 self._adim_hedef = None
@@ -295,6 +301,11 @@ class Karar:
         hedef = _kirp((z[0] + vx * ADIM_ONGORU_S, z[1] + vy * ADIM_ONGORU_S))
         if abs(hedef[0] - x) > ADIM_OLU_BOLGE or abs(hedef[1] - y) > ADIM_OLU_BOLGE:
             self._adim_hedef = hedef
+            self._adim_bas = (x, y)
+            self.olaylar.append(f"bakış: kutu x {tespit[0]:+.2f} y {tespit[1]:+.2f} | gimbal ({x:+.0f},{y:+.0f}) -> "
+                                f"hedef ({hedef[0]:+.0f},{hedef[1]:+.0f}) hız ({vx:+.0f},{vy:+.0f})°/s")
+        else:
+            self.olaylar.append(f"bakış: kutu x {tespit[0]:+.2f} y {tespit[1]:+.2f} | ortada, dönmüyor")
         return x, y
 
     def _sabit_mi(self, t: float, sure: float) -> bool:

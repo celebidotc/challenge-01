@@ -37,7 +37,7 @@ def test_sessizlikte_tarama_rotasini_izler():
         x, y = k2.adim(t, None)
         xs.append(x); ys.append(y); t += DT
     assert max(xs) == pytest.approx(90) and min(xs) == pytest.approx(-90)
-    assert max(ys) == pytest.approx(25) and min(ys) == pytest.approx(-15)
+    assert max(ys) == pytest.approx(20) and min(ys) == pytest.approx(-20)
     # sıralar arası boşluk kameranın dikey görüşünden küçük: arada görülmeyen bant yok
     sira = sorted({n[1] for n in tm.TARAMA_NOKTALARI})
     assert all(b - a <= 2 * tm.KAMERA_YARI_FOV[1] for a, b in zip(sira, sira[1:]))
@@ -275,9 +275,9 @@ def test_dur_bak_don_elde_gezdirilen_droneu_izler(fps, fov_orani, gecikme_s):
     assert en_kotu < 8
 
 
-def test_tilt_yukari_sinir_35():
+def test_tilt_yukari_sinir_30():
     k = Karar()
-    k.konum = (0.0, 30.0)
+    k.konum = (0.0, 25.0)
     kos(k, 0, 2, tespit=lambda t, k: (0.0, -0.9))  # drone hep yukarıda
     assert k.konum[1] == pytest.approx(tm.Y_UST)
-    assert tm.Y_UST == 35.0
+    assert tm.Y_UST == 30.0
