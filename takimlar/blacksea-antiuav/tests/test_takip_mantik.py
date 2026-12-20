@@ -116,3 +116,32 @@ def test_takip_kaybolunca_sese_ya_da_taramaya_doner():
     assert k.durum == TAKIP
     t = kos(k, t, tm.KAYIP_S + 0.5, ses=lambda t: (-30.0, None))
     assert k.durum == SES
+
+
+def _hareketli_tespit(hiz_dps, kayip=lambda t: False):
+    """Drone x = 10 + hiz*t, y = 10 açısında; gimbal'e göre kutu konumu."""
+    def tespit(t, k):
+        if kayip(t):
+            return None
+        ex = (10 + hiz_dps * t - k.konum[0]) / tm.KAMERA_YARI_FOV[0]
+        ey = -(10 - k.konum[1]) / tm.KAMERA_YARI_FOV[1]
+        return (ex, ey) if abs(ex) < 1 and abs(ey) < 1 else None
+    return tespit
+
+
+def test_kalman_hareketli_droneu_geride_kalmadan_izler():
+    k = Karar()
+    k.konum = (10.0, 10.0)
+    kos(k, 0, 4, tespit=_hareketli_tespit(15.0))
+    assert k.durum == TAKIP
+    assert k.konum[0] == pytest.approx(10 + 15 * 4, abs=3)  # hızlı drone'un gerisinde kalmıyor
+    assert k._kf[0].x[1] == pytest.approx(15, abs=4)         # hızı öğrendi
+
+
+def test_kalman_tespit_kacinca_tahminle_devam_eder():
+    k = Karar()
+    k.konum = (10.0, 10.0)
+    # 2,0-2,6 sn arası model drone'u görmüyor
+    kos(k, 0, 3, tespit=_hareketli_tespit(15.0, kayip=lambda t: 2.0 < t < 2.6))
+    assert k.durum == TAKIP
+    assert k.konum[0] == pytest.approx(10 + 15 * 3, abs=4)

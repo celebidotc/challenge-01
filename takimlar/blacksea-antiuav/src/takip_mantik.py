@@ -5,6 +5,9 @@ Durumlar:
     SES     Kararlı bir ses (ve ses modeli varsa "drone var") geldi: pan sesin yönüne döner,
             ses yükseklik vermediği için tilt yukarı-aşağı yavaşça tarar. Kamera arar.
     TAKIP   Kamera drone'u art arda gördü: kutunun merkezi görüntü merkezine getirilir.
+            Kalman filtresi drone'un açısını ve açısal hızını tahmin eder: model birkaç karede
+            drone'u kaçırırsa gimbal tahmin edilen yöne gitmeye devam eder, hızlı harekette
+            biraz önüne bakar (servo gecikmesini telafi eder).
 
 Geçişler:
     TARAMA -> SES    son SES_PENCERE_S saniyedeki blokların en az SES_ORAN'ı sesli, açıları
@@ -47,6 +50,11 @@ TAKIP_KAZANC = 0.35             # her karede hatanın bu kadarı düzeltilir
 TAKIP_OLU_BOLGE = 0.05          # merkezden bu oranın altındaki hata yok sayılır
 TAKIP_MAKS_ADIM = 2.5           # karede en fazla bu kadar derece (servo hız sınırıyla uyumlu; hedef servodan kaçmaz)
 KAYIP_S = 1.5
+# Kalman filtresi (sabit hız modeli, eksen başına): drone'un mutlak açısı ve açısal hızı
+KALMAN_IVME = 60.0      # süreç gürültüsü: drone'un açısal ivmesi, derece/s² (büyük = hızlı manevraya uyar)
+KALMAN_OLCUM = 1.5      # ölçüm gürültüsü: kutu merkezinin açısal hatası, derece
+KALMAN_ONGORU_S = 0.15  # servo gecikmesi için bu kadar ileriyi hedefle
+KALMAN_SONUM = 0.9      # tespit yokken hız her karede bu oranla söner (tahmin sonsuza kaçmasın)
 
 
 def _kirp(n: Nokta) -> Nokta:
@@ -55,6 +63,38 @@ def _kirp(n: Nokta) -> Nokta:
 
 def _yaklas(a: float, b: float, maks: float) -> float:
     return a + max(-maks, min(maks, b - a))
+
+
+class Kalman1B:
+    """Tek eksen sabit hız Kalman filtresi: durum (açı, açısal hız)."""
+
+    def __init__(self, z: float):
+        self.x = [z, 0.0]
+        self.P = [[KALMAN_OLCUM ** 2, 0.0], [0.0, 30.0 ** 2]]
+
+    def tahmin(self, dt: float, olcum_var: bool) -> None:
+        (p, v), P = self.x, self.P
+        if not olcum_var:
+            v *= KALMAN_SONUM
+        self.x = [p + v * dt, v]
+        q = KALMAN_IVME ** 2
+        q11, q12, q22 = q * dt ** 4 / 4, q * dt ** 3 / 2, q * dt ** 2
+        p11 = P[0][0] + dt * (P[1][0] + P[0][1]) + dt * dt * P[1][1] + q11
+        p12 = P[0][1] + dt * P[1][1] + q12
+        p22 = P[1][1] + q22
+        self.P = [[p11, p12], [p12, p22]]
+
+    def guncelle(self, z: float) -> None:
+        (p, v), P = self.x, self.P
+        s = P[0][0] + KALMAN_OLCUM ** 2
+        k0, k1 = P[0][0] / s, P[1][0] / s
+        y = z - p
+        self.x = [p + k0 * y, v + k1 * y]
+        self.P = [[(1 - k0) * P[0][0], (1 - k0) * P[0][1]],
+                  [P[1][0] - k1 * P[0][0], P[1][1] - k1 * P[0][1]]]
+
+    def ongoru(self, s: float) -> float:
+        return self.x[0] + self.x[1] * s
 
 
 @dataclass
@@ -74,6 +114,7 @@ class Karar:
     _ses_hedef_x: float = 0.0
     _tilt_yon: float = 1.0
     _tespitler: Deque[bool] = field(default_factory=lambda: deque(maxlen=3))
+    _kf: Optional[Tuple[Kalman1B, Kalman1B]] = None
     _son_tespit_t: float = -1e9
     _tarama_hedef: int = 0
     _son_t: Optional[float] = None
@@ -134,14 +175,29 @@ class Karar:
                 self._tarama_hedef = 0
 
         x, y = self.konum
+        if self.durum != TAKIP:
+            self._kf = None
         if self.durum == TAKIP:
+            # Ölçüm: drone'un mutlak açısı = gimbal açısı + kutunun merkezden açısal kayması
+            z = None
             if tespit is not None:
-                ex, ey = tespit
+                z = (x + tespit[0] * KAMERA_YARI_FOV[0], y - tespit[1] * KAMERA_YARI_FOV[1])
+            if self._kf is None:
+                self._kf = (Kalman1B(z[0]), Kalman1B(z[1])) if z else None
+            elif dt > 0:
+                for i, kf in enumerate(self._kf):
+                    kf.tahmin(dt, z is not None)
+                    if z is not None:
+                        kf.guncelle(z[i])
+            if self._kf is not None:
+                # Tespit kaçsa da (KAYIP_S'ye kadar) tahmin edilen yöne gitmeye devam eder.
+                hx, hy = (kf.ongoru(KALMAN_ONGORU_S) for kf in self._kf)
                 m = TAKIP_MAKS_ADIM
-                if abs(ex) > TAKIP_OLU_BOLGE:
-                    x += max(-m, min(m, TAKIP_KAZANC * ex * KAMERA_YARI_FOV[0]))
-                if abs(ey) > TAKIP_OLU_BOLGE:
-                    y -= max(-m, min(m, TAKIP_KAZANC * ey * KAMERA_YARI_FOV[1]))
+                hata_x, hata_y = hx - x, hy - y
+                if abs(hata_x) > TAKIP_OLU_BOLGE * KAMERA_YARI_FOV[0]:
+                    x += max(-m, min(m, TAKIP_KAZANC * hata_x))
+                if abs(hata_y) > TAKIP_OLU_BOLGE * KAMERA_YARI_FOV[1]:
+                    y += max(-m, min(m, TAKIP_KAZANC * hata_y))
         elif self.durum == SES:
             x = _yaklas(x, self._ses_hedef_x, SES_HIZ_DPS * dt)
             alt, ust = SES_TILT_ARALIK
