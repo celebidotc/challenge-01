@@ -5,7 +5,15 @@ Derlenmiş model dosyaları. Hepsi repoda (100 MB sınırının altında); indir
 | Klasör | Görev | Çalıştığı yer |
 |---|---|---|
 | `drone_dedektor/` | Kamera görüntüsünde drone tespiti (YOLOX-tiny-lite, 640×640, 8-bit TIDL) | C7x hızlandırıcı (271/271 düğüm) |
-| `drone_ses/` (yapılacak) | Log-mel spektrogramdan "drone sesi var / yok" sınıflandırması | C7x hızlandırıcı |
+| `drone_ses/` | Log-mel spektrogramdan "drone sesi var / yok" sınıflandırması (küçük CNN, 293.970 parametre) | ARM CPU (onnxruntime); TIDL ile derlenmedi |
+
+`drone_ses/`:
+
+| Dosya | İçerik |
+|---|---|
+| `ses_dedektor.onnx` | Eğitilmiş model (ONNX opset 11). Giriş `logmel` [1,1,64,96] (`training/ses/ses_ozellik.py` ile 1 sn, 16 kHz ses), çıkış `logit` [1,2]; softmax'in 2. elemanı drone olasılığı, eşik 0,5. |
+| `sonuc.json` | Doğrulama ve test (DDL test oturumları) sonuçları, menzile / drone modeline göre recall, drone'suz ses türüne göre yanlış alarm, 0 dB gürültülü test |
+| `gecmis.json` | Epoch başına kayıp ve doğrulama metrikleri (30 epoch; en iyi epoch 8) |
 
 `drone_dedektor/` TI ModelMaker'ın derleme paketidir:
 
@@ -23,4 +31,5 @@ SHA256:
 ```
 4adb76fcf73cca7c4c370e6343ca3758685e648231663315feb1173c670f5300  drone_dedektor/model/model.onnx
 73dce8a6a7e17cc13fea64c2542146b99912ab657d2bbb1cc295a08404dcdc8d  drone_dedektor/artifacts/subgraph_0_tidl_net.bin
+6a352673a690afeeccd015d835bb94947c74e01dc6bdd604ab7b31b72a91132b  drone_ses/ses_dedektor.onnx
 ```

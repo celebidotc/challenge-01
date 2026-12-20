@@ -30,7 +30,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ses_ozellik as so  # noqa: E402
 
 N = so.SURE
-NEG_AGIRLIK = {"musan_noise": 0.45, "sc_noise": 0.05, "musan_speech": 0.30, "musan_music": 0.20}
+# Drone yok kaynaklarının seçilme ağırlıkları. "kendi_ortam": kendi mikrofonumuzla (INMP441) alınmış drone'suz
+# kayıtlar (yalnızca eğitimde var). "sentetik": anında üretilen renkli gürültü (beyazdan kahverengiye),
+# mikrofon hışırtısı ve sessiz ortamın "drone" sanılmaması için. İkisi de doğrulama/test setlerinde yoktur.
+NEG_AGIRLIK = {"musan_noise": 0.30, "sc_noise": 0.05, "musan_speech": 0.20, "musan_music": 0.15,
+               "kendi_ortam": 0.20, "sentetik": 0.10}
+# Kendi mikrofonumuzla (INMP441) kendi drone'umuzun kaydı varsa, "drone var" örneklerinin bu oranı ondan alınır.
+# DDL'deki drone'lar 20-250 m uzakta, dış ortamda; bizim drone'umuz yakında ve farklı model.
+KENDI_DRONE_ORANI = 0.3
 MENZIL_ARALIK = [(0, 25), (25, 50), (50, 100), (100, 150), (150, 10000)]
 
 
@@ -75,10 +82,17 @@ class Havuz:
             kat, bolum = os.path.basename(p)[:-4].rsplit("_", 1)
             self.neg[bolum][kat] = {"ses": np.memmap(p, dtype="<f2", mode="r"),
                                     "sinir": np.load(p[:-4] + "_sinir.npy")}
+        self.poz = {"egitim": {}, "dogrulama": {}, "test": {}}
+        for p in sorted(glob.glob(os.path.join(kok, "poz", "*.f16"))):
+            kat, bolum = os.path.basename(p)[:-4].rsplit("_", 1)
+            self.poz[bolum][kat] = {"ses": np.memmap(p, dtype="<f2", mode="r"),
+                                    "sinir": np.load(p[:-4] + "_sinir.npy")}
         for b in self.ddl:
             sn = sum(s["audio"].shape[1] for s in self.ddl[b]) / so.ORNEK_HIZI
             ng = {k: round(v["ses"].size / so.ORNEK_HIZI / 60, 1) for k, v in self.neg[b].items()}
-            print(f"  {b}: DDL {len(self.ddl[b])} parça {sn / 60:.1f} dk | drone yok (dk): {ng}", flush=True)
+            kp = {k: round(v["ses"].size / so.ORNEK_HIZI / 60, 1) for k, v in self.poz[b].items()}
+            print(f"  {b}: DDL {len(self.ddl[b])} parça {sn / 60:.1f} dk | kendi drone (dk): {kp} | "
+                  f"drone yok (dk): {ng}", flush=True)
 
 
 def kes(ses, bas):
@@ -88,10 +102,32 @@ def kes(ses, bas):
     return x
 
 
-def rastgele_negatif(rng, havuz_neg):
-    katlar = [k for k in NEG_AGIRLIK if k in havuz_neg]
+def renkli_gurultu(rng):
+    """Güç spektrumu f^b olan gürültü, b ~ U(-2, 0.5): -2 kahverengi, -1 pembe, 0 beyaz."""
+    X = np.fft.rfft(rng.standard_normal(N))
+    f = np.arange(X.size, dtype=np.float64); f[0] = 1.0
+    x = np.fft.irfft(X * f ** (rng.uniform(-2.0, 0.5) / 2.0), n=N).astype(np.float32)
+    return x / (np.std(x) + 1e-12) * 0.01
+
+
+def rastgele_kes(rng, d):
+    """{'ses','sinir'} havuzundan, dosyası süresiyle orantılı seçilmiş rastgele 1 sn."""
+    sinir = d["sinir"]
+    uz = np.diff(sinir)
+    i = rng.choice(len(uz), p=uz / uz.sum())
+    bas = sinir[i] + (rng.integers(0, uz[i] - N + 1) if uz[i] > N else 0)
+    x = kes(d["ses"], bas)
+    if uz[i] < N:
+        x[uz[i]:] = 0.0
+    return x
+
+
+def rastgele_negatif(rng, havuz_neg, sentetik=True):
+    katlar = [k for k in NEG_AGIRLIK if k in havuz_neg or (sentetik and k == "sentetik")]
     p = np.array([NEG_AGIRLIK[k] for k in katlar])
     kat = katlar[rng.choice(len(katlar), p=p / p.sum())]
+    if kat == "sentetik":
+        return renkli_gurultu(rng)
     d = havuz_neg[kat]
     sinir = d["sinir"]
     uz = np.diff(sinir)
@@ -124,6 +160,7 @@ class EgitimVeri(torch.utils.data.Dataset):
     def __init__(self, havuz, adet, tohum):
         self.ddl = havuz.ddl["egitim"]
         self.neg = havuz.neg["egitim"]
+        self.kendi_drone = havuz.poz["egitim"].get("kendi_drone")
         self.adet, self.tohum, self.epoch = adet, tohum, 0
         uz = np.array([s["audio"].shape[1] - N for s in self.ddl], dtype=np.float64)
         self.ddl_p = np.clip(uz, 0, None) / np.clip(uz, 0, None).sum()
@@ -135,9 +172,12 @@ class EgitimVeri(torch.utils.data.Dataset):
         rng = np.random.default_rng([self.tohum, self.epoch, i])
         etiket = int(rng.random() < 0.5)
         if etiket:
-            s = self.ddl[rng.choice(len(self.ddl), p=self.ddl_p)]
-            bas = rng.integers(0, s["audio"].shape[1] - N + 1)
-            x = s["audio"][rng.integers(0, 8), bas:bas + N].astype(np.float32)
+            if self.kendi_drone is not None and rng.random() < KENDI_DRONE_ORANI:
+                x = rastgele_kes(rng, self.kendi_drone)
+            else:
+                s = self.ddl[rng.choice(len(self.ddl), p=self.ddl_p)]
+                bas = rng.integers(0, s["audio"].shape[1] - N + 1)
+                x = s["audio"][rng.integers(0, 8), bas:bas + N].astype(np.float32)
             if rng.random() < 0.7:
                 x = karistir(rng, x, rastgele_negatif(rng, self.neg), -5, 20)
         else:
@@ -157,7 +197,7 @@ def sabit_set(havuz, bolum, tohum, snr=None):
         for k, bas in enumerate(range(0, s["audio"].shape[1] - N + 1, N)):
             x = s["audio"][k % 8, bas:bas + N].astype(np.float32)
             if snr is not None:
-                x = karistir(rng, x, rastgele_negatif(rng, havuz.neg[bolum]), snr, snr)
+                x = karistir(rng, x, rastgele_negatif(rng, havuz.neg[bolum], sentetik=False), snr, snr)
             m = s["menzil"][bas // 1600: bas // 1600 + 10]
             X.append(so.logmel(x)); y.append(1)
             meta.append({"tur": "drone", "model": s["model"], "parca": s["ad"], "menzil": float(np.mean(m))})
