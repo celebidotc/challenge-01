@@ -225,7 +225,7 @@ Sahaya geçiş için sıradaki adımlar: kendi kameramızla ayrı bir günde çe
 
 ## Demo videosu
 
-**Video:** VIDEO_BAGLANTISI (YouTube, 54 sn, kesintisiz ve kurgusuz canlı çekim)
+**Video:** [https://youtu.be/elriIzcZDD4](https://youtu.be/elriIzcZDD4) (YouTube, 54 sn, kesintisiz ve kurgusuz canlı çekim)
 
 Videoda düzenek (solda) ve kartın canlı görüntü yayını (dizüstü bilgisayarda, `http://<kart-ip>:8080`) birlikte görünür. Uygulama "Kurulum ve çalıştırma" bölümündeki komutla, `src/drone_takip.py --en-buyuk-kutu` ile çalıştırıldı; tüm hesaplama T3-GEM-O1 üzerindedir, bilgisayar yalnızca yayını gösterir.
 
