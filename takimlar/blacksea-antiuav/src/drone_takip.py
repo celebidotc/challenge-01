@@ -236,6 +236,8 @@ def main():
                 seviye, aci, olas = durum["ses"]
             if ds != onceki_ds:  # geçişler kalıcı satır olarak yazılsın (teşhis için)
                 kutu = "" if tespit is None else f" (kutu x {tespit[0]:+.2f} y {tespit[1]:+.2f})"
+                if ds == "SES":
+                    kutu += f" (ses yönü {karar._ses_hedef_x:+.0f}°)"
                 print(f"\n[{time.monotonic() - bas:6.1f} s] {onceki_ds} -> {ds}{kutu}", flush=True)
             p_us, t_us = gimbal.git(hedef)
             aci_y = "--" if aci is None else f"{aci:+.0f}"

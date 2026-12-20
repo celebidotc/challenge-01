@@ -51,11 +51,12 @@ SES_SUSTUR_S = 0.3        # SES durumunda gimbal son bu kadar sürede döndüyse
                           # yönüne çekiyor, pan da o yöne dönüp uca kadar gidiyordu (20 Aralık).
 
 # Görüntü takibi
-KAMERA_YARI_FOV = (19.5, 11.3)  # yatay/dikey görüş açısının yarısı (derece). IMX219 + 3,04 mm lens, 1920x1080
-                                # modu sensörün ortasını kırpar: ~39° x 22,5°. Ölçmek için drone_takip.py --fov-olc.
-                                # Gerçekten küçük vermek güvenlidir (takip yavaşlar); büyük vermek drone'u aşar.
+KAMERA_YARI_FOV = (45.7, 17.3)  # yatay/dikey yarım görüş açısı, gimbal komut derecesi cinsinden. Kartta
+                                # drone_takip.py --fov-olc ile ölçüldü (20 Aralık 2026). Servo komut edilen
+                                # açının tamamını dönmüyorsa bu değer lensin gerçek açısından büyük çıkar; takip
+                                # için doğru olan budur. Küçük vermek güvenlidir (yavaşlar), büyük vermek aşar.
 TAKIP_KAZANC = 3.0              # 1/s: hata her saniye e^-3 oranında kapanır (kare hızından bağımsız)
-TAKIP_OLU_BOLGE = 0.05          # merkezden bu oranın altındaki hata yok sayılır
+TAKIP_OLU_BOLGE = 1.0           # derece: bundan küçük hata yok sayılır (titreşmesin)
 TAKIP_MAKS_ADIM = 60.0          # derece/s takip dönüş hızı sınırı (çok hızlı dönüş bulanıklık yapar, tespit kaçar)
 KAYIP_S = 1.5
 TESPIT_BEKLE_S = 0.6            # tarama/ses sırasında tek kare tespit gelirse gimbal bu kadar durur:
@@ -223,9 +224,9 @@ class Karar:
                 # Hız ileri beslemesi bilerek yok: gecikme/FOV hatasında hız kestirimi gimbal'in kendi
                 # dönüşünü içerir ve takibi kendi kendine besler (benzetimde drone'u 30-60° aşıyordu).
                 hata_x, hata_y = hx - x, hy - y
-                if abs(hata_x) > TAKIP_OLU_BOLGE * self.yari_fov[0]:
+                if abs(hata_x) > TAKIP_OLU_BOLGE:
                     x += max(-m, min(m, oran * hata_x))
-                if abs(hata_y) > TAKIP_OLU_BOLGE * self.yari_fov[1]:
+                if abs(hata_y) > TAKIP_OLU_BOLGE:
                     y += max(-m, min(m, oran * hata_y))
         elif t - self._son_tespit_t < TESPIT_BEKLE_S:
             pass  # bir an drone görüldü: dur ve sonraki karelerde doğrula
