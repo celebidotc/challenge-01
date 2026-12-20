@@ -193,6 +193,9 @@ def main():
                    help="adim: dur-bak-dön (varsayılan, gecikmeye dayanıklı); surekli: her karede düzelt")
     p.add_argument("--en-buyuk-kutu", action="store_true",
                    help="aynı karede eşiği geçen birden fazla kutu varsa alanı en büyük olanı takip et")
+    p.add_argument("--min-alan", type=float, default=1000.0,
+                   help="640x360 görüntüde bundan küçük alanlı kutular (piksel²) hiç işlenmez/gösterilmez. Kartta "
+                        "tavandaki yangın alarmı ~21x12 = ~250 px² ile drone sanılıyordu; varsayılan bunun 4 katı")
     p.add_argument("--ogren-s", type=float, default=3.0,
                    help="açılışta bu kadar sn görülen kutular sabit yanlış alarm sayılıp yok sayılır (drone'u sokmayın)")
     p.add_argument("--yoksay", default="", help="elle yok sayılacak mutlak açılar: 'x,y;x,y' (derece)")
@@ -269,6 +272,10 @@ def main():
             simdi = time.monotonic()
             fps = 0.9 * fps + 0.1 / max(simdi - son_kare_t, 1e-3)
             son_kare_t = simdi
+            # Küçük kutular (uzak/küçük yanlış alarmlar) hiç işlenmez
+            if len(kutular) and a.min_alan > 0:
+                alan = (kutular[:, 2] - kutular[:, 0]) * (kutular[:, 3] - kutular[:, 1])
+                kutular = kutular[alan >= a.min_alan]
             # Sabit yanlış alarmlar: açılışta öğren, sonra o açılara düşen kutuları at
             if len(kutular):
                 acilar = [kutu_acisi(k, gimbal.konum, yari_fov, W, H) for k in kutular]

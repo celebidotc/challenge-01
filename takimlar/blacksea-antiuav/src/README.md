@@ -7,7 +7,7 @@ Planlanan dosyalar:
 | Dosya | Görev |
 |---|---|
 | `degerlendir.py` | `test-seti/` üzerinde metrikleri ölçüp `sonuc.json` yazar (`degerlendir.sh` çağırır) |
-| `drone_takip.py` | Canlı uygulama: ses yoksa tarama, kararlı ses gelince o yöne dönme, kamera drone'u görünce takip. Ses modeli `--ses-model` ile bağlanır. Görüş açısı ölçümü `--fov-olc`, takip ayarı `--fov`, `--gecikme`, `--kamera-ters-x/-y`; `--en-buyuk-kutu`: aynı karede birden fazla aday kutu olursa alanı en büyüğü takip edilir; `--ogren-s`/`--yoksay`: sabit yanlış alarmları yok say |
+| `drone_takip.py` | Canlı uygulama: ses yoksa tarama, kararlı ses gelince o yöne dönme, kamera drone'u görünce takip. Ses modeli `--ses-model` ile bağlanır. Görüş açısı ölçümü `--fov-olc`, takip ayarı `--fov`, `--gecikme`, `--kamera-ters-x/-y`; `--en-buyuk-kutu`: aynı karede birden fazla aday kutu olursa alanı en büyüğü takip edilir; `--ogren-s`/`--yoksay`: sabit yanlış alarmları yok say; `--min-alan`: küçük kutuları at |
 | `takip_mantik.py` | Bu kararların donanımdan bağımsız mantığı (tarama, ses kararlılık kuralı, görüntü takibi); `tests/test_takip_mantik.py` ile test edilir |
 | `izci.py` | Model drone'u birkaç kare kaçırınca kutuyu sürdüren şablon izci ve takipteyken yakın zayıf kutuları kabul eden seçim; `tests/test_izci.py` |
 | `kamera.py` (yapılacak) | CSI kameradan görüntü okuma, ayrı thread, yalnızca en son kare |
