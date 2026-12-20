@@ -17,10 +17,12 @@ def test_esigi_gecen_kutu_secilir():
 
 def test_takipte_yakin_zayif_kutu_kabul_uzak_zayif_ret():
     onceki = (100, 100, 130, 130)
-    yakin = np.array([[110, 105, 140, 135, 0.18]])
-    uzak = np.array([[400, 300, 430, 330, 0.25]])
+    yakin = np.array([[110, 105, 140, 135, 0.24]])
+    uzak = np.array([[400, 300, 430, 330, 0.27]])
+    cok_zayif = np.array([[110, 105, 140, 135, 0.15]])
     assert kutu_sec(yakin, 0.3, onceki) is not None
     assert kutu_sec(uzak, 0.3, onceki) is None
+    assert kutu_sec(cok_zayif, 0.3, onceki) is None  # 0,21 altı parazit sayılır
     assert kutu_sec(yakin, 0.3, None) is None  # takip yokken zayıf kutu kabul edilmez
 
 
