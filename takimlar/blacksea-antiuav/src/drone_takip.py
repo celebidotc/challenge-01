@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Birleşik canlı uygulama: ses yönü + kamera tespiti + pan/tilt gimbal (kartta, sudo ile).
 
-    Ses yok          -> gimbal tarama rotasını sürekli tekrarlar
-    Kararlı ses      -> pan sesin yönüne döner, tilt yukarı-aşağı arar
+    Ses/drone yok    -> gimbal ortada bekler (5 sn sonra orijine döner; --tarama ile rota dolaşılır)
+    Kararlı ses      -> pan sesin yönüne döner (tilt sabit)
     Kamera drone'u görür -> kutu görüntünün ortasına getirilir (takip)
 
-Karar mantığı ``takip_mantik.py``'dedir (donanımsız test edilir). Ses modeli (``--ses-model``,
-ONNX) verilirse "drone var" olasılığı da kararlılık kuralına eklenir; verilmezse yalnızca
-ses yönünün kararlılığına bakılır.
+Karar mantığı ``takip_mantik.py``'dedir (donanımsız test edilir). Ses modeli
+(``model/drone_ses/ses_dedektor.onnx``, varsayılan olarak yüklenir) "drone var" olasılığını
+kararlılık kuralına ekler: ortalama olasılık 0,5'in altındaysa ses yönüne dönülmez.
+``--ses-model ''`` ile kapatılırsa yalnızca ses yönünün kararlılığına bakılır.
 
 Kartta (~/kart, repo src/ ve model/ ile):
     sudo bash -c 'source /opt/edgeai-gst-apps/scripts/setup_cameras.sh; source /opt/t3-edgeai-env; \\
@@ -25,7 +26,9 @@ import time
 
 import numpy as np
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+BURASI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, BURASI)
+VARSAYILAN_SES_MODELI = os.path.join(BURASI, "..", "model", "drone_ses", "ses_dedektor.onnx")
 
 from gimbal_senaryo import Gimbal, yumusak_git  # noqa: E402
 from servo_pwm import PAN_MAKS_US, PAN_MIN_US, PAN_PIN, TILT_PIN, SahteServo, SysfsServo  # noqa: E402
@@ -44,7 +47,8 @@ class SesModeli:
 
     def __init__(self, yol):
         import onnxruntime as ort
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "training", "ses"))
+        # ses_ozellik.py: repoda training/ses/ altında; karta yalnız src/ kopyalandıysa src/ yanında da aranır
+        sys.path.append(os.path.join(BURASI, "..", "training", "ses"))
         import ses_ozellik
         self.oz = ses_ozellik
         self.s = ort.InferenceSession(yol, providers=["CPUExecutionProvider"])
@@ -72,7 +76,13 @@ def _ses_dongusu(a, karar, kilit, durum):
     ayar = SesYonAyar(fs=a.fs, mik_arasi_m=a.mik_arasi_cm / 100.0, kanal_takas=True, kazanclar=(1.0, 1.0))
     kestirici = SesYonKestirici(ayar)
     yumusatici = AciYumusatici(alfa=0.6, medyan_pencere=3)
-    model = SesModeli(a.ses_model) if a.ses_model else None
+    model = None
+    if a.ses_model:
+        try:
+            model = SesModeli(a.ses_model)
+            print(f"Ses modeli yüklendi: {a.ses_model}", flush=True)
+        except Exception as e:  # model açılmazsa yalnız yön kararlılığıyla sürsün
+            print(f"\nSES MODELİ AÇILAMADI: {e!r} (yalnız yön kararlılığı kullanılıyor)", flush=True)
     bloklar = arecord_bloklari(a.ses_cihaz, a.fs, a.blok)
     n = max(1, int(1.0 / (a.blok / a.fs)))
     taban = kestirici.sessizlik_kalibre([next(bloklar) for _ in range(n)])
@@ -171,7 +181,9 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--model", default=os.path.join(os.path.dirname(__file__), "..", "model", "drone_dedektor"))
     p.add_argument("--esik", type=float, default=0.3, help="görüntü tespit skoru eşiği")
-    p.add_argument("--ses-model", default=None, help="drone sesi ONNX modeli (yoksa yalnızca yön kararlılığı)")
+    p.add_argument("--ses-model", default=VARSAYILAN_SES_MODELI if os.path.exists(VARSAYILAN_SES_MODELI) else "",
+                   help="drone sesi ONNX modeli (varsayılan: model/drone_ses/ses_dedektor.onnx varsa o; "
+                        "'' verilirse model kullanılmaz, yalnız yön kararlılığı)")
     p.add_argument("--mod", choices=("mutlak", "goreli"), default="mutlak",
                    help="mutlak: mikrofonlar tabanda sabit; goreli: pan ile birlikte dönüyor")
     p.add_argument("--ses-ters", action="store_true", help="ses açısının işaretini çevir")

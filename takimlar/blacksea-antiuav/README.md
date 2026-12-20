@@ -69,7 +69,7 @@ pip install -r takimlar/blacksea-antiuav/requirements.txt
 # Demo düzeneği için mikrofon kurulumu: donanim/i2s-mikrofon/kurulum.sh (yukarıya bakın)
 
 # Canlı uygulama (kamera + ses + gimbal). Canlı görüntü: http://<kart-ip>:8080
-# İlk 1 sn ortam sessiz olmalı. --ses-model ile drone sesi modeli (ONNX) eklenir.
+# İlk 1 sn ortam sessiz olmalı. Drone sesi modeli (model/drone_ses/ses_dedektor.onnx) varsayılan olarak yüklenir; --ses-model "" ile kapatılır.
 sudo bash -c 'source /opt/edgeai-gst-apps/scripts/setup_cameras.sh; source /opt/t3-edgeai-env; \
     python3 takimlar/blacksea-antiuav/src/drone_takip.py'
 
