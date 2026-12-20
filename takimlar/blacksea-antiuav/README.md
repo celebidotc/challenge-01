@@ -41,7 +41,7 @@ Yön bulmak için iki mikrofonun aynı saatle örneklenmesi gerekir: sesin iki m
 | SD | pin 38, ortak | pin 38, ortak |
 | L/R | GND | 3.3V |
 
-Kanal sırası fiziksel sol-sağ sırasının tersidir. Ses yönü kodu bunu kanal takasıyla düzeltir ve kanal 1'e 0.72 kazanç uygular (final düzenekte kanal 1 yaklaşık 1,4 kat yüksek). Kartta yapılan ölçümler: [`donanim/i2s-mikrofon/README.md`](donanim/i2s-mikrofon/README.md).
+Kanal sırası fiziksel sol-sağ sırasının tersidir. Ses yönü kodu bunu kanal takasıyla düzeltir ve yön hesabı seviyeden etkilenmediği için kazanç düzeltmesi yapmaz. Kartta yapılan ölçümler: [`donanim/i2s-mikrofon/README.md`](donanim/i2s-mikrofon/README.md).
 
 ```bash
 # Bir kez kurulum (kartta), ardından yeniden başlatma
