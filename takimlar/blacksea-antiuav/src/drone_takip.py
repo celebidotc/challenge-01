@@ -164,10 +164,10 @@ def main():
                 onceki_ds = karar.durum
                 hedef = karar.adim(time.monotonic(), tespit)
                 ds = karar.durum
+                seviye, aci, olas = durum["ses"]
             if ds != onceki_ds:  # geçişler kalıcı satır olarak yazılsın (teşhis için)
                 kutu = "" if tespit is None else f" (kutu x {tespit[0]:+.2f} y {tespit[1]:+.2f})"
                 print(f"\n[{time.monotonic() - bas:6.1f} s] {onceki_ds} -> {ds}{kutu}", flush=True)
-                seviye, aci, olas = durum["ses"]
             p_us, t_us = gimbal.git(hedef)
             aci_y = "--" if aci is None else f"{aci:+.0f}"
             olas_y = "" if olas is None else f" drone-ses {olas:.2f}"
