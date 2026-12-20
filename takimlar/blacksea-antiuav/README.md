@@ -1,6 +1,6 @@
 # Sesle yönelen, görüntüyle doğrulayan drone tespit ve takip sistemi
 
-> **Durum:** Bu klasör iskelet aşamasındadır. "(yapılacak)" yazan bölümler kod, model ve test seti hazırlandıkça doldurulacaktır.
+> **Durum:** Görüntü modeli eğitildi ve kartta test setiyle ölçüldü; mikrofonlar, ses yönü kodu ve servolar kartta denendi. "(yapılacak)" yazan bölümler henüz tamamlanmamış işlerdir.
 
 İki mikrofonla pervane sesinin geldiği yönü bulup kamerayı o yöne çeviren, görüntüde drone'u tespit edip iki servolu pan-tilt düzeneğiyle kadrajın ortasında tutan, iki yapay zekâ modelini (ses ve görüntü) T3 Gemstone O1'in hızlandırıcısında çalıştıran bir sistem.
 
@@ -21,8 +21,6 @@ Küçük drone'lar tesis, kamp alanı ya da etkinlik alanı gibi korunması gere
 - **Düşük güç ve boyut:** Tek bir küçük kart, ayrı bir bilgisayar gerektirmeden iki modeli aynı anda çalıştırır.
 
 ## Donanım düzeneği
-
-(yapılacak: kesin bağlantılar ve fotoğraf eklenecek)
 
 - **T3 Gemstone O1 geliştirme kartı:** Kamera, iki yapay zekâ modeli, yön hesabı, takip ve PID.
 - **Kamera:** Raspberry Pi Camera Module v2 NoIR (Sony IMX219, 62° yatay görüş açısı), MIPI CSI ile karta bağlı. Pan-tilt düzeneğinin üstüne monte edilir.
