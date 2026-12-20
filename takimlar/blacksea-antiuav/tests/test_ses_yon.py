@@ -68,6 +68,10 @@ def sessizlik(n=BLOK, seviye=0.003, seed=7, kanal1_kazanc=1.0):
     return x
 
 
+# Beyaz gürültünün 200-8000 Hz bandına düşen RMS payı (44100 Hz'de)
+BEYAZ_BANT = float(np.sqrt((8000 - 200) / (FS / 2)))
+
+
 def bloklara_bol(x, blok=BLOK):
     return [x[i:i + blok] for i in range(0, len(x) - blok + 1, blok)]
 
@@ -143,7 +147,7 @@ def test_kazanc_farki_yonu_bozmaz():
 def test_sessizlik_yok_sayilir_ve_drone_algilanir():
     k = SesYonKestirici(SesYonAyar())
     taban = k.sessizlik_kalibre([sessizlik(seed=i) for i in range(10)])
-    assert taban == pytest.approx(0.003, rel=0.1)
+    assert taban == pytest.approx(BEYAZ_BANT * 0.003, rel=0.1)  # yalnızca 200-8000 Hz sayılır
     for i in range(20):
         s = k.isle(sessizlik(seed=100 + i))
         assert not s.sesli and s.aci is None
@@ -162,7 +166,7 @@ def test_gurultu_tabani_uyum():
     k.isle(sessizlik(seviye=0.02))  # yüksek bir ilk değer
     for i in range(40):
         k.isle(sessizlik(seed=i))
-    assert k.taban == pytest.approx(0.003, rel=0.15)
+    assert k.taban == pytest.approx(BEYAZ_BANT * 0.003, rel=0.15)
     taban_once = k.taban
     for b in bloklara_bol(kart_stereo(10, n=BLOK * 30)):
         assert k.isle(b).sesli
@@ -429,3 +433,38 @@ def test_tarama_dongusu_kesilince_durur():
 
     assert gs.tarama_dongusu(g, kesildi=kesildi, gercek_zaman=False) is True
     assert len(g.pan.komutlar) == 1000
+
+
+def test_pan_aci_kalibre_darbeye_cevrilir(tmp_path):
+    kok = sahte_sysfs(tmp_path)
+    s = servo_pwm.SysfsServo(servo_pwm.PAN_PIN, sysfs_kok=kok)
+    assert s.darbe_us(90) == 1500
+    assert s.darbe_us(180) == pytest.approx(600)   # +90: sağ (küçük darbe)
+    assert s.darbe_us(0) == pytest.approx(2200)    # -90: sol (büyük darbe)
+
+
+def test_canli_betik_pan_adimi_sinirli(tmp_path):
+    x = np.concatenate([sessizlik(BLOK * 12), kart_stereo(60, n=BLOK * 30)])
+    wav = tmp_path / "sag.wav"
+    wav_yaz(wav, x)
+    args = ses_yon_servo.arguman_ayristir(["--wav", str(wav), "--kuru", "--ses-model-yok"])
+    pan = servo_pwm.SahteServo()
+    ses_yon_servo.calistir(args, pan=pan)
+    k = pan.komutlar
+    assert max(abs(b - a) for a, b in zip(k, k[1:])) <= args.maks_adim + 1e-9
+    assert k[-1] > 130  # sağdaki sese döndü
+
+
+def test_dc_kaymasi_ve_ugultu_seviyeyi_sisirmez():
+    """INMP441 DC kayması ve 50 Hz uğultu varken uzaktaki zayıf ses yine algılanmalı."""
+    t = np.arange(BLOK) / FS
+    def kirli(x):
+        x = x.copy()
+        x += 0.008 + 0.006 * np.sin(2 * np.pi * 50 * t)[:, None]  # DC + şebeke uğultusu
+        return x
+    k = SesYonKestirici(SesYonAyar())
+    k.sessizlik_kalibre([kirli(sessizlik(seed=i, seviye=0.0005)) for i in range(10)])
+    drone = kart_stereo(40, genlik=0.004, gurultu=0.0005)
+    sonuclar = [k.isle(kirli(b)) for b in bloklara_bol(drone)]
+    assert all(s.sesli for s in sonuclar)
+    assert np.median([s.aci for s in sonuclar]) == pytest.approx(40, abs=6)

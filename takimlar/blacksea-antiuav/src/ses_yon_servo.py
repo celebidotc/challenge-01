@@ -113,6 +113,8 @@ def arguman_ayristir(argv=None) -> argparse.Namespace:
     p.add_argument("--merkez", type=float, default=90.0)
     p.add_argument("--min-aci", type=float, default=10.0)
     p.add_argument("--maks-aci", type=float, default=170.0)
+    p.add_argument("--maks-adim", type=float, default=12.0,
+                   help="Bir blokta (~93 ms) pan'ın en fazla dönebileceği derece (servoyu sarsmaz)")
     p.add_argument("--kuru", action="store_true", help="Servo sürme, yalnızca yazdır")
     p.add_argument("--kazanc-olc", type=float, metavar="SANIYE",
                    help="Kanal kazancını ölç ve çık (ses kaynağı ortada olmalı)")
@@ -184,10 +186,14 @@ def calistir(args: argparse.Namespace, bloklar: Optional[Iterator[np.ndarray]] =
         for blok in bloklar:
             s = kestirici.isle(blok)
             yumusak = yumusatici.guncelle(s.aci)
+            onceki = esleme.son_komut
             olas = ses_dedektor.ekle(blok) if ses_dedektor is not None else None
             izin = ses_dedektor is None or ses_dedektor.drone_var
             komut = esleme.komut(yumusak) if (s.aci is not None and izin) else None
             if komut is not None:
+                # hız sınırı: tek blokta en fazla --maks-adim derece; kalanı sonraki bloklarda
+                komut = onceki + max(-args.maks_adim, min(args.maks_adim, komut - onceki))
+                esleme.son_komut = komut
                 pan.aci_yaz(komut)
             if csv:
                 csv.write(f"{t:.3f},{s.rms:.6f},{s.taban:.6f},{int(s.sesli)},{s.guven:.3f},"
@@ -209,6 +215,14 @@ def calistir(args: argparse.Namespace, bloklar: Optional[Iterator[np.ndarray]] =
     finally:
         if csv:
             csv.close()
+        if not args.kuru and esleme.son_komut is not None:
+            # Çıkışta yavaşça ortaya park: sonraki açılışta servo ortaya fırlamaz.
+            simdi = esleme.son_komut
+            while abs(simdi - args.merkez) > 0.5:
+                simdi += max(-1.0, min(1.0, args.merkez - simdi))
+                pan.aci_yaz(simdi)
+                time.sleep(0.02)
+            pan.aci_yaz(args.merkez)
         pan.kapat()
         if tilt is not None:
             tilt.kapat()

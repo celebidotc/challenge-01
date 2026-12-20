@@ -7,7 +7,9 @@ Planlanan dosyalar:
 | Dosya | Görev |
 |---|---|
 | `degerlendir.py` | `test-seti/` üzerinde metrikleri ölçüp `sonuc.json` yazar (`degerlendir.sh` çağırır) |
-| `drone_takip.py` (yapılacak) | Canlı uygulama: kamera, ses, iki model, takip ve gimbal kontrolü |
+| `drone_takip.py` | Canlı uygulama: ses yoksa tarama, kararlı ses gelince o yöne dönme, kamera drone'u görünce takip. Ses modeli `model/drone_ses/ses_dedektor.onnx` varsayılan olarak yüklenir (`--ses-model ''` ile kapatılır; `ses_ozellik.py` `training/ses/` ya da `src/` altında olmalı). Görüş açısı ölçümü `--fov-olc`, takip ayarı `--fov`, `--gecikme`, `--kamera-ters-x/-y`; `--en-buyuk-kutu`: aynı karede birden fazla aday kutu olursa alanı en büyüğü takip edilir; `--ogren-s`/`--yoksay`: sabit yanlış alarmları yok say; `--min-alan`: küçük kutuları at |
+| `takip_mantik.py` | Bu kararların donanımdan bağımsız mantığı (tarama, ses kararlılık kuralı, görüntü takibi); `tests/test_takip_mantik.py` ile test edilir |
+| `izci.py` | Model drone'u birkaç kare kaçırınca kutuyu sürdüren şablon izci ve takipteyken yakın zayıf kutuları kabul eden seçim; `tests/test_izci.py` |
 | `kamera.py` (yapılacak) | CSI kameradan görüntü okuma, ayrı thread, yalnızca en son kare |
 | `ses_yon.py` | Stereo sesten GCC-PHAT ile yön bulma (kanal takası, kazanç eşitleme, sessizlik eşiği), açı yumuşatma ve açıyı pan servo komutuna çevirme. Yalnızca numpy, donanımdan bağımsız |
 | `servo_pwm.py` | Servoları sysfs PWM ile sürme. Tilt: HAT pin 32 (ECAP0), 1075 us yukarı, 1500 orta, 1850 aşağı sınırı (kırpılır). Pan: HAT pin 33 (EPWM1 kanal B). pwmchip denetleyici adresinden bulunur |
@@ -60,6 +62,7 @@ python3 takimlar/blacksea-antiuav/src/ses_yon_servo.py --kazanc-olc 5
 Sık kullanılan ayarlar:
 
 - `--mik-arasi-cm`: iki mikrofonun ses delikleri arası (varsayılan 21, final düzenekte ölçülen değer). Mikrofonlar yer değiştirirse yeniden ölçüp girin.
+- Pan, kartta kalibre edilen eşlemeyle sürülür (orta 1500 us, sağ 600, sol 2200; `servo_pwm.py`). `--maks-adim`: pan'ın bir blokta (~93 ms) en fazla döneceği derece (varsayılan 12). Çıkışta (Ctrl+C) pan yavaşça ortaya döner, sonra PWM kapanır.
 - `--ters`: servo sesin tersi yöne dönüyorsa.
 - `--mod goreli`: mikrofonlar kamerayla birlikte dönüyorsa (varsayılan `mutlak`: mikrofonlar sabit).
 - `--esik`: sessizlik eşiği, gürültü tabanının katı (varsayılan 2.5; oda denemesinde drone sesi 5 m'de 4-6x idi).

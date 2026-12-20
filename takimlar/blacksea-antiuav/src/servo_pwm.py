@@ -132,7 +132,11 @@ class SysfsServo:
         self.acik = False
 
     def darbe_us(self, aci: float) -> float:
+        """Servo açısı (0-180, 90 orta) --> darbe. Pan kalibre eşlemeyi kullanır:
+        90 + x derece, x > 0 sağ; sınırlar ve yön PAN_* sabitlerinden (600 sağ / 2200 sol)."""
         aci = max(0.0, min(180.0, aci))
+        if self.pin == PAN_PIN:
+            return x_den_pan_us(aci - 90.0)
         return self.min_darbe_us + aci / 180.0 * (self.maks_darbe_us - self.min_darbe_us)
 
     def kirp_us(self, us: float) -> float:
