@@ -2,7 +2,7 @@
 
 > **Durum:** Görüntü modeli eğitildi ve kartta test setiyle ölçüldü; ses modeli eğitildi ve DDL test oturumları ile kendi mikrofon kayıtlarımızda ölçüldü; mikrofonlar, ses yönü kodu ve servolar kartta denendi. Canlı uygulama (`src/drone_takip.py`) kamera, ses ve gimbal'i birleştirir; demo videosu bununla çekildi. Demo iç mekânda, drone elde tutularak çekildi (ayrıntı: "Demo videosu").
 
-İki mikrofonla pervane sesinin geldiği yönü bulup kamerayı o yöne çeviren, görüntüde drone'u tespit edip iki servolu pan-tilt düzeneğiyle kadrajın ortasında tutan, iki yapay zekâ modelini (ses ve görüntü) T3 Gemstone O1'in hızlandırıcısında çalıştıran bir sistem.
+İki mikrofonla pervane sesinin geldiği yönü bulup kamerayı o yöne çeviren, görüntüde drone'u tespit edip iki servolu pan-tilt düzeneğiyle kadrajın ortasında tutan, iki yapay zekâ modelini (ses ve görüntü) T3 Gemstone O1 üzerinde çalıştıran bir sistem: görüntü modeli C7x hızlandırıcısında, küçük ses modeli ARM CPU'da çalışır.
 
 ## Problem ve kullanım senaryosu
 

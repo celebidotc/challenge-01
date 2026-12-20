@@ -7,8 +7,8 @@
 #   TEST_SETI      test-seti/ klasörünün yolu
 #   CIKTI_DIZINI   sonuçların yazılacağı klasör
 #
-# src/degerlendir.py görüntü modelini (drone tespiti) ve ses modelini (drone sesi sınıflandırma)
-# TEST_SETI üzerinde çalıştırıp CIKTI_DIZINI/sonuc.json yazar.
+# src/degerlendir.py görüntü modelini (drone tespiti) TEST_SETI üzerinde C7x'te çalıştırıp
+# CIKTI_DIZINI/sonuc.json yazar. Ses modeli burada değerlendirilmez; sonuçları README'dedir.
 set -euo pipefail
 
 # T3 edgeai ortamı (onnxruntime-tidl, TIDL kütüphaneleri) varsa yükle.
