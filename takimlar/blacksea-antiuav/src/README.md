@@ -17,8 +17,8 @@ Planlanan dosyalar:
 | `canli.py` | Canlı kamera + görüntü modeli (C7x), tarayıcıda MJPEG yayını (`--yayin 8080`) |
 | `tilt_ayar.py` | Tilt sıfır ayarı: canlı kamera (ortada artı işareti) + klavyede `+` yukarı / `-` aşağı, son darbe değerini yazar |
 | `servo_deneme.py` | Tilt servosu denemesi (onaylı son hal): ortadan yukarı, aşağı, tekrar orta; yumuşak 50 adım |
-| `ses_yon_servo.py` | Canlı deneme: `arecord` ile mikrofonları okur, pan servosunu sesin yönüne çevirir |
-| `ses.py` (yapılacak) | Log-mel spektrogram ve drone sesi modeli |
+| `ses_yon_servo.py` | Canlı: `arecord` ile mikrofonları okur; drone sesi modeli "drone var" derse pan servosunu sesin yönüne çevirir (`--ses-model-yok` ile model kapatılır) |
+| `ses_model.py` | Drone sesi modelinin canlı çıkarımı: son 1 sn → tek kanal, 16 kHz (eğitimdeki `resample_poly` ile birebir aynı numpy uygulaması) → log-mel (`training/ses/ses_ozellik.py`) → onnxruntime, ARM CPU. Varsayılan 0,5 sn'de bir çalışır |
 | `gimbal.py` (yapılacak) | Görüntüdeki kutuya göre PID ile pan-tilt takibi |
 
 ## Tilt servosu denemesi (`servo_deneme.py`)
@@ -38,12 +38,22 @@ Kartta doğrulanan kanal düzeni: kanal 0 fiziksel olarak SAĞDAKİ, kanal 1 SOL
 iki kanalın seviye oranı denemeden denemeye değiştiği için kazanç düzeltmesi yapılmaz. Betiğin varsayılanları
 buna göredir (kanal takası açık, `--kazanc1 1.0`). Açı kuralı: 0° tam ön, pozitif açı sağ.
 
+Drone sesi modeli (`model/drone_ses/ses_dedektor.onnx`) varsayılan olarak açıktır: son 1 saniyede
+drone olasılığı `--ses-esik` (0,5) altındaysa servo dönmez, böylece konuşma gibi drone olmayan seslere
+dönülmez. Model 0,5 sn'de bir, son 1 sn'ye bakarak ARM CPU'da çalışır; ekranda `drone 0.87` gibi
+olasılık yazılır. onnxruntime ya da model dosyası bulunamazsa uyarı yazılır ve yalnızca ses yönüyle
+çalışılır. Ses modeli kendi oda kaydımızda %32 yanlış alarm verdiği için kamerayı yalnızca yönlendirir;
+drone'u görüntü modeli doğrular.
+
 ```bash
-# Servo olmadan açıları izle (ilk 1 saniye ortam sessiz olmalı: gürültü tabanı ölçülür)
-python3 takimlar/blacksea-antiuav/src/ses_yon_servo.py --kuru
+# Servo olmadan açıları ve drone olasılığını izle (ilk 1 saniye ortam sessiz olmalı: gürültü tabanı ölçülür)
+bash -c 'source /opt/t3-edgeai-env; python3 takimlar/blacksea-antiuav/src/ses_yon_servo.py --kuru'
 
 # Pan servosu pin 33'te (sysfs PWM root ister)
-sudo python3 takimlar/blacksea-antiuav/src/ses_yon_servo.py --mik-arasi-cm 21
+sudo bash -c 'source /opt/t3-edgeai-env; python3 takimlar/blacksea-antiuav/src/ses_yon_servo.py'
+
+# Modelsiz, her sese dönen eski davranış
+sudo python3 takimlar/blacksea-antiuav/src/ses_yon_servo.py --ses-model-yok
 
 # Kanal kazancını ölç: ses kaynağını iki mikrofonun tam ortasının önüne koy
 python3 takimlar/blacksea-antiuav/src/ses_yon_servo.py --kazanc-olc 5
@@ -57,7 +67,8 @@ Sık kullanılan ayarlar:
 - `--mod goreli`: mikrofonlar kamerayla birlikte dönüyorsa (varsayılan `mutlak`: mikrofonlar sabit).
 - `--esik`: sessizlik eşiği, gürültü tabanının katı (varsayılan 2.5; oda denemesinde drone sesi 5 m'de 4-6x idi).
 - `--tilt-pin 32`, `--tilt-aci`: tilt servosu (pin 32) için. Tilt darbesi 1075-1850 us'ye kırpılır. İki mikrofon yalnızca yatay yön verdiği için tilt sabit açıda tutulur.
-- `--csv log.csv`: her bloğun seviye, güven ve açısını kaydeder. `--wav kayit.wav`: canlı yerine kayıttan oynatır.
+- `--ses-esik`, `--ses-aralik`, `--ses-model-yok`: drone sesi modeli kapısı (varsayılan 0,5 olasılık, 0,5 sn'de bir).
+- `--csv log.csv`: her bloğun seviye, güven, açı ve drone olasılığını kaydeder. `--wav kayit.wav`: canlı yerine kayıttan oynatır.
 
 İki mikrofonlu dizi önü ve arkayı ayırt edemez; arkadan gelen ses öndeki ayna açısında görünür.
 

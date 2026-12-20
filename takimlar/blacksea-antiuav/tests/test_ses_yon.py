@@ -325,7 +325,8 @@ def test_canli_betik_wav_ile_uctan_uca(tmp_path, capsys):
     wav = tmp_path / "deneme.wav"
     wav_yaz(wav, x)
     csv = tmp_path / "log.csv"
-    args = ses_yon_servo.arguman_ayristir(["--wav", str(wav), "--kuru", "--csv", str(csv)])
+    args = ses_yon_servo.arguman_ayristir(["--wav", str(wav), "--kuru", "--csv", str(csv),
+                                          "--ses-model-yok"])
     pan = servo_pwm.SahteServo()
     assert ses_yon_servo.calistir(args, pan=pan) == 0
     assert pan.komutlar[0] == 90.0
@@ -446,7 +447,7 @@ def test_canli_betik_pan_adimi_sinirli(tmp_path):
     x = np.concatenate([sessizlik(BLOK * 12), kart_stereo(60, n=BLOK * 30)])
     wav = tmp_path / "sag.wav"
     wav_yaz(wav, x)
-    args = ses_yon_servo.arguman_ayristir(["--wav", str(wav), "--kuru"])
+    args = ses_yon_servo.arguman_ayristir(["--wav", str(wav), "--kuru", "--ses-model-yok"])
     pan = servo_pwm.SahteServo()
     ses_yon_servo.calistir(args, pan=pan)
     k = pan.komutlar
