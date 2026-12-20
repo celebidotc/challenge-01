@@ -29,7 +29,7 @@ from gimbal_senaryo import Gimbal, yumusak_git  # noqa: E402
 from servo_pwm import PAN_MAKS_US, PAN_MIN_US, PAN_PIN, TILT_PIN, SahteServo, SysfsServo  # noqa: E402
 from ses_yon import AciYumusatici, SesYonAyar, SesYonKestirici  # noqa: E402
 from ses_yon_servo import arecord_bloklari  # noqa: E402
-from takip_mantik import Karar, SesOlayi  # noqa: E402
+from takip_mantik import KAMERA_YARI_FOV, Karar, SesOlayi  # noqa: E402
 
 # Kartta 20 Aralık 2026: final düzenekte mikrofon açısının işareti ters çıktı (sağdaki ses negatif).
 # --ses-ters bunu geri çevirir.
@@ -95,6 +95,52 @@ def _ses_dongusu(a, karar, kilit, durum):
             return
 
 
+def fov_olc(a, d, gimbal, appsink, kare_al, W, H):
+    """Gimbal'i bilinen açılarla döndürüp sabit nesnenin görüntüde ne kadar kaydığına bakar."""
+    def kutu_merkezi():
+        xs, ys = [], []
+        bitis = time.monotonic() + 1.5
+        while time.monotonic() < bitis:
+            bgr = kare_al(appsink, W, H)
+            if bgr is None:
+                continue
+            k, _ = d.calistir(bgr)
+            if len(k):
+                xs.append(((k[0][0] + k[0][2]) / 2 - W / 2) / (W / 2))
+                ys.append(((k[0][1] + k[0][3]) / 2 - H / 2) / (H / 2))
+        if len(xs) < 5:
+            return None
+        return float(np.median(xs)), float(np.median(ys))
+
+    def git_bekle(n):
+        for nokta in yumusak_git(gimbal.konum, n, 1.0):
+            gimbal.git(nokta)
+            time.sleep(0.02)
+        time.sleep(1.0)  # titreşim sönsün, kamera gecikmesi geçsin
+
+    adim = (8.0, 6.0)
+    git_bekle((0.0, 0.0))
+    print("Drone'u (ya da modelin gördüğü nesneyi) görüntünün ortasına koyun ve sabit tutun.", flush=True)
+    c0 = kutu_merkezi()
+    if c0 is None:
+        print("Nesne görülmedi; ortaya koyup tekrar deneyin.")
+        return
+    git_bekle((adim[0], 0.0))
+    cx = kutu_merkezi()
+    git_bekle((0.0, adim[1]))
+    cy = kutu_merkezi()
+    git_bekle((0.0, 0.0))
+    if cx is None or cy is None or abs(c0[0] - cx[0]) < 0.02 or abs(cy[1] - c0[1]) < 0.02:
+        print(f"Ölçüm olmadı (merkezler: {c0} {cx} {cy}). Nesne görüntüde kalmalı.")
+        return
+    fx = adim[0] / (c0[0] - cx[0])  # pan sağa -> nesne görüntüde sola kayar
+    fy = adim[1] / (cy[1] - c0[1])  # tilt yukarı -> nesne görüntüde aşağı kayar
+    print(f"Ölçülen yarım görüş açısı: yatay {fx:.1f}°, dikey {fy:.1f}°")
+    if fx < 0 or fy < 0:
+        print("Eksi çıktı: kamera ters takılı. Eksi eksende --kamera-ters-x / --kamera-ters-y kullanın.")
+    print(f"Takipte kullanın:  python3 src/drone_takip.py --fov {abs(fx):.1f},{abs(fy):.1f}")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--model", default=os.path.join(os.path.dirname(__file__), "..", "model", "drone_dedektor"))
@@ -114,6 +160,10 @@ def main():
     p.add_argument("--kuru", action="store_true", help="servo sürme")
     p.add_argument("--gecikme", type=float, default=0.15,
                    help="kamera+model gecikmesi, sn (takip drone'u aşıp salınıyorsa büyüt, geç kalıyorsa küçült)")
+    p.add_argument("--fov", default=f"{KAMERA_YARI_FOV[0]},{KAMERA_YARI_FOV[1]}",
+                   help="kameranın yatay,dikey yarım görüş açısı (derece); --fov-olc ile ölçülür")
+    p.add_argument("--fov-olc", action="store_true",
+                   help="görüş açısını ölç: drone (ya da modelin gördüğü bir nesne) karşıda sabit dururken çalıştır")
     p.add_argument("--kamera-ters-x", action="store_true",
                    help="takip sağ-sol ters gidiyorsa (kamera aynalı/ters takılı)")
     p.add_argument("--kamera-ters-y", action="store_true",
@@ -129,14 +179,18 @@ def main():
     if a.kuru:
         gimbal = Gimbal(SahteServo("pan"), SahteServo("tilt"))
     else:
-        gimbal = Gimbal(SysfsServo(PAN_PIN, darbe_siniri=(PAN_MIN_US, PAN_MAKS_US)), SysfsServo(TILT_PIN))
+        # Takipte karede ~5°'ye kadar dönülebilsin: darbe adımı sınırı 60 us (varsayılan 25 us ~2,8°)
+        gimbal = Gimbal(SysfsServo(PAN_PIN, darbe_siniri=(PAN_MIN_US, PAN_MAKS_US)), SysfsServo(TILT_PIN),
+                        maks_adim_us=60.0)
     gimbal.git((0.0, 0.0))
 
-    karar = Karar(mik_sabit=(a.mod == "mutlak"), goruntu_gecikme_s=a.gecikme)
+    yari_fov = tuple(float(v) for v in a.fov.split(","))
+    karar = Karar(mik_sabit=(a.mod == "mutlak"), goruntu_gecikme_s=a.gecikme, yari_fov=yari_fov)
     kilit = threading.Lock()
     durum = {"ses": (0.0, None, None)}
-    print("Gürültü tabanı ölçülüyor: 1 sn sessiz olun...", flush=True)
-    threading.Thread(target=ses_dongusu, args=(a, karar, kilit, durum), daemon=True).start()
+    if not a.fov_olc:
+        print("Gürültü tabanı ölçülüyor: 1 sn sessiz olun...", flush=True)
+        threading.Thread(target=ses_dongusu, args=(a, karar, kilit, durum), daemon=True).start()
 
     Gst.init(None)
     hat = Gst.parse_launch(boru_hatti(a.cihaz, W, H))
@@ -147,8 +201,18 @@ def main():
     if yayin:
         print(f"Canlı görüntü: http://192.168.7.2:{a.yayin}", flush=True)
 
+    if a.fov_olc:
+        try:
+            fov_olc(a, d, gimbal, appsink, kare_al, W, H)
+        finally:
+            gimbal.kapat()
+        threading.Thread(target=lambda: hat.set_state(Gst.State.NULL), daemon=True).start()
+        time.sleep(3)
+        os._exit(0)
+
     bas = time.monotonic()
     n = 0
+    fps, son_kare_t = 0.0, time.monotonic()
     try:
         while a.sure <= 0 or time.monotonic() - bas < a.sure:
             bgr = kare_al(appsink, W, H)
@@ -157,6 +221,9 @@ def main():
                 continue
             kutular, ms = d.calistir(bgr)
             n += 1
+            simdi = time.monotonic()
+            fps = 0.9 * fps + 0.1 / max(simdi - son_kare_t, 1e-3)
+            son_kare_t = simdi
             tespit = None
             if len(kutular):
                 x0, y0, x1, y1, s = kutular[0]
@@ -174,7 +241,7 @@ def main():
             aci_y = "--" if aci is None else f"{aci:+.0f}"
             olas_y = "" if olas is None else f" drone-ses {olas:.2f}"
             satir = (f"{ds:6s} | gimbal x {hedef[0]:+5.0f} y {hedef[1]:+4.0f} | ses {seviye:4.1f}x açı {aci_y}{olas_y}"
-                     f" | {'DRONE ' + format(kutular[0][4], '.2f') if len(kutular) else 'görüntü yok'} | model {ms:4.1f} ms")
+                     f" | {'DRONE ' + format(kutular[0][4], '.2f') if len(kutular) else 'görüntü yok'} | model {ms:4.1f} ms | {fps:4.1f} fps")
             sys.stdout.write("\r\033[K" + satir)
             sys.stdout.flush()
             if yayin:
