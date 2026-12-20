@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Birleşik canlı uygulama: ses yönü + kamera tespiti + pan/tilt gimbal (kartta, sudo ile).
+
+    Ses yok          -> gimbal tarama rotasını sürekli tekrarlar
+    Kararlı ses      -> pan sesin yönüne döner, tilt yukarı-aşağı arar
+    Kamera drone'u görür -> kutu görüntünün ortasına getirilir (takip)
+
+Karar mantığı ``takip_mantik.py``'dedir (donanımsız test edilir). Ses modeli (``--ses-model``,
+ONNX) verilirse "drone var" olasılığı da kararlılık kuralına eklenir; verilmezse yalnızca
+ses yönünün kararlılığına bakılır.
+
+Kartta (~/kart, repo src/ ve model/ ile):
+    sudo bash -c 'source /opt/edgeai-gst-apps/scripts/setup_cameras.sh; source /opt/t3-edgeai-env; \\
+        python3 src/drone_takip.py --yayin 8080'
+Canlı görüntü: http://192.168.7.2:8080  (kutu + durum yazısı). Ctrl+C: gimbal ortaya döner, PWM kapanır.
+İlk 1 saniye ortam sessiz olmalı (gürültü tabanı ölçülür).
+"""
+import argparse
+import os
+import sys
+import threading
+import time
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from gimbal_senaryo import Gimbal, yumusak_git  # noqa: E402
+from servo_pwm import PAN_MAKS_US, PAN_MIN_US, PAN_PIN, TILT_PIN, SahteServo, SysfsServo  # noqa: E402
+from ses_yon import AciYumusatici, SesYonAyar, SesYonKestirici  # noqa: E402
+from ses_yon_servo import arecord_bloklari  # noqa: E402
+from takip_mantik import Karar, SesOlayi  # noqa: E402
+
+# Kartta 20 Aralık 2026: final düzenekte mikrofon açısının işareti ters çıktı (sağdaki ses negatif).
+# --ses-ters bunu geri çevirir.
+SES_YON = -1.0
+
+
+class SesModeli:
+    """ONNX drone sesi modeli (training/ses/egitim.py çıktısı): 1 sn ses -> drone olasılığı."""
+
+    def __init__(self, yol):
+        import onnxruntime as ort
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "training", "ses"))
+        import ses_ozellik
+        self.oz = ses_ozellik
+        self.s = ort.InferenceSession(yol, providers=["CPUExecutionProvider"])
+        self.giris = self.s.get_inputs()[0].name
+
+    def olasilik(self, x, fs):
+        # 1 sn'yi 16 kHz'e indir (FFT ile; 8 kHz üstü atılır)
+        n = self.oz.SURE
+        X = np.fft.rfft(np.asarray(x, np.float64)[:fs])
+        y = np.fft.irfft(X[: n // 2 + 1], n) * (n / fs)
+        lm = self.oz.logmel(y.astype(np.float32))[None, None]
+        logit = self.s.run(None, {self.giris: lm})[0][0]
+        e = np.exp(logit - logit.max())
+        return float(e[1] / e.sum())
+
+
+def ses_dongusu(a, karar, kilit, durum):
+    try:
+        _ses_dongusu(a, karar, kilit, durum)
+    except Exception as e:  # ses durursa görüntü takibi sürsün; nedeni ekrana yazılsın
+        print(f"\nSES HATASI: {e!r} (görüntü takibi sürüyor)", flush=True)
+
+
+def _ses_dongusu(a, karar, kilit, durum):
+    ayar = SesYonAyar(fs=a.fs, mik_arasi_m=a.mik_arasi_cm / 100.0, kanal_takas=True, kazanclar=(1.0, 1.0))
+    kestirici = SesYonKestirici(ayar)
+    yumusatici = AciYumusatici(alfa=0.6, medyan_pencere=3)
+    model = SesModeli(a.ses_model) if a.ses_model else None
+    bloklar = arecord_bloklari(a.ses_cihaz, a.fs, a.blok)
+    n = max(1, int(1.0 / (a.blok / a.fs)))
+    taban = kestirici.sessizlik_kalibre([next(bloklar) for _ in range(n)])
+    durum["taban"] = taban
+    tampon = np.zeros(a.fs, np.float32)
+    son_model_t = 0.0
+    olas = None
+    yon = 1.0 if a.ses_ters else SES_YON
+    for blok in bloklar:
+        t = time.monotonic()
+        s = kestirici.isle(blok)
+        mono = blok.mean(axis=1).astype(np.float32)
+        tampon = np.concatenate([tampon[len(mono):], mono])
+        if model is not None and s.sesli and t - son_model_t > 0.5:
+            olas, son_model_t = model.olasilik(tampon, a.fs), t
+        elif not s.sesli:
+            olas = None
+        aci = yumusatici.guncelle(s.aci) if s.aci is not None else None
+        with kilit:
+            karar.ses_ekle(SesOlayi(t, None if aci is None else yon * aci, olas))
+            durum["ses"] = (s.rms / max(s.taban, 1e-12), None if s.aci is None else yon * s.aci, olas)
+        if durum.get("dur"):
+            return
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--model", default=os.path.join(os.path.dirname(__file__), "..", "model", "drone_dedektor"))
+    p.add_argument("--esik", type=float, default=0.3, help="görüntü tespit skoru eşiği")
+    p.add_argument("--ses-model", default=None, help="drone sesi ONNX modeli (yoksa yalnızca yön kararlılığı)")
+    p.add_argument("--mod", choices=("mutlak", "goreli"), default="mutlak",
+                   help="mutlak: mikrofonlar tabanda sabit; goreli: pan ile birlikte dönüyor")
+    p.add_argument("--ses-ters", action="store_true", help="ses açısının işaretini çevir")
+    p.add_argument("--ses-cihaz", default="hw:0,0")
+    p.add_argument("--fs", type=int, default=44100)
+    p.add_argument("--blok", type=int, default=4096)
+    p.add_argument("--mik-arasi-cm", type=float, default=21.0)
+    p.add_argument("--cihaz", default="/dev/video-imx219-cam0")
+    p.add_argument("--alt-cihaz", default="/dev/v4l-imx219-subdev0")
+    p.add_argument("--yayin", type=int, default=8080, help="canlı görüntü HTTP portu (0: kapalı)")
+    p.add_argument("--sure", type=float, default=0, help="saniye (0 = Ctrl+C'ye kadar)")
+    p.add_argument("--kuru", action="store_true", help="servo sürme")
+    a = p.parse_args()
+
+    import cv2
+    from canli import Gst, Yayin, boru_hatti, ciz, isp_ayarla, kare_al
+    from dedektor import Dedektor
+
+    W, H = 640, 360
+    d = Dedektor(a.model, kip="c7x", skor_esigi=a.esik)
+    if a.kuru:
+        gimbal = Gimbal(SahteServo("pan"), SahteServo("tilt"))
+    else:
+        gimbal = Gimbal(SysfsServo(PAN_PIN, darbe_siniri=(PAN_MIN_US, PAN_MAKS_US)), SysfsServo(TILT_PIN))
+    gimbal.git((0.0, 0.0))
+
+    karar = Karar(mik_sabit=(a.mod == "mutlak"))
+    kilit = threading.Lock()
+    durum = {"ses": (0.0, None, None)}
+    print("Gürültü tabanı ölçülüyor: 1 sn sessiz olun...", flush=True)
+    threading.Thread(target=ses_dongusu, args=(a, karar, kilit, durum), daemon=True).start()
+
+    Gst.init(None)
+    hat = Gst.parse_launch(boru_hatti(a.cihaz, W, H))
+    isp_ayarla(hat, a.alt_cihaz)
+    appsink = hat.get_by_name("cikis")
+    hat.set_state(Gst.State.PLAYING)
+    yayin = Yayin(a.yayin) if a.yayin else None
+    if yayin:
+        print(f"Canlı görüntü: http://192.168.7.2:{a.yayin}", flush=True)
+
+    bas = time.monotonic()
+    n = 0
+    try:
+        while a.sure <= 0 or time.monotonic() - bas < a.sure:
+            bgr = kare_al(appsink, W, H)
+            if bgr is None:
+                print("\nKare gelmedi (1 sn). Kamera ayarlandı mı? setup_cameras.sh", flush=True)
+                continue
+            kutular, ms = d.calistir(bgr)
+            n += 1
+            tespit = None
+            if len(kutular):
+                x0, y0, x1, y1, s = kutular[0]
+                tespit = (((x0 + x1) / 2 - W / 2) / (W / 2), ((y0 + y1) / 2 - H / 2) / (H / 2))
+            with kilit:
+                hedef = karar.adim(time.monotonic(), tespit)
+                ds = karar.durum
+                seviye, aci, olas = durum["ses"]
+            p_us, t_us = gimbal.git(hedef)
+            aci_y = "--" if aci is None else f"{aci:+.0f}"
+            olas_y = "" if olas is None else f" drone-ses {olas:.2f}"
+            satir = (f"{ds:6s} | gimbal x {hedef[0]:+5.0f} y {hedef[1]:+4.0f} | ses {seviye:4.1f}x açı {aci_y}{olas_y}"
+                     f" | {'DRONE ' + format(kutular[0][4], '.2f') if len(kutular) else 'görüntü yok'} | model {ms:4.1f} ms")
+            sys.stdout.write("\r\033[K" + satir)
+            sys.stdout.flush()
+            if yayin:
+                g = ciz(bgr.copy(), kutular)
+                cv2.drawMarker(g, (W // 2, H // 2), (0, 255, 255), cv2.MARKER_CROSS, 20, 1)
+                cv2.putText(g, satir[:70], (8, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 255, 0), 1)
+                yayin.gonder(g)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        durum["dur"] = True
+        print("\nGimbal ortaya dönüyor...", flush=True)
+        for nokta in yumusak_git(gimbal.konum, (0.0, 0.0), 2.0):
+            gimbal.git(nokta)
+            time.sleep(0.02)
+        gimbal.kapat()
+        print("PWM kapalı.", flush=True)
+    threading.Thread(target=lambda: hat.set_state(Gst.State.NULL), daemon=True).start()
+    time.sleep(3)
+    os._exit(0)
+
+
+if __name__ == "__main__":
+    main()

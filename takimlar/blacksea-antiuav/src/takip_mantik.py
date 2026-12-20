@@ -1,0 +1,164 @@
+"""Gimbal karar mantığı: tarama -> ses yönü -> görüntü takibi (donanımdan bağımsız).
+
+Durumlar:
+    TARAMA  Ses ve görüntü yokken gimbal tarama rotasını sürekli tekrarlar.
+    SES     Kararlı bir ses (ve ses modeli varsa "drone var") geldi: pan sesin yönüne döner,
+            ses yükseklik vermediği için tilt yukarı-aşağı yavaşça tarar. Kamera arar.
+    TAKIP   Kamera drone'u art arda gördü: kutunun merkezi görüntü merkezine getirilir.
+
+Geçişler:
+    TARAMA -> SES    son SES_PENCERE_S saniyedeki blokların en az SES_ORAN'ı sesli, açıları
+                     birbirine yakın (aralık <= SES_ACI_ARALIK) ve model varsa olasılık yüksek.
+                     Kısa, dağınık sesler (kapı, konuşma) bu kuralı geçemez.
+    *      -> TAKIP  son 3 karenin en az 2'sinde tespit.
+    TAKIP  -> SES    KAYIP_S boyunca tespit yok ama yakın zamanda kararlı ses var.
+    TAKIP/SES -> TARAMA  KAYIP_S / SES_ZAMAN_ASIMI_S boyunca ne tespit ne kararlı ses.
+
+Bütün açılar derece: x = pan (-90 sol .. +90 sağ), y = tilt (-45 aşağı .. +45 yukarı).
+"""
+from __future__ import annotations
+
+import math
+from collections import deque
+from dataclasses import dataclass, field
+from typing import Deque, List, Optional, Tuple
+
+Nokta = Tuple[float, float]
+
+TARAMA, SES, TAKIP = "TARAMA", "SES", "TAKIP"
+
+# Tarama rotası (gimbal_senaryo ile aynı köşeler) ve hızı
+TARAMA_NOKTALARI: List[Nokta] = [(90.0, -45.0), (-90.0, -45.0), (-90.0, 45.0), (90.0, 45.0), (0.0, 0.0)]
+TARAMA_HIZ_DPS = 30.0
+
+# Ses kararlılık kuralı
+SES_PENCERE_S = 1.0
+SES_ORAN = 0.6
+SES_ACI_ARALIK = 20.0
+SES_MODEL_ESIK = 0.5
+SES_ZAMAN_ASIMI_S = 4.0
+SES_HIZ_DPS = 90.0          # sese dönüş hızı
+SES_TILT_ARALIK = (-5.0, 40.0)  # sesin yönündeyken tilt bu aralıkta tarar (drone yukarıda olur)
+SES_TILT_HIZ_DPS = 15.0
+
+# Görüntü takibi
+KAMERA_YARI_FOV = (31.0, 24.0)  # IMX219 yatay/dikey görüş açısının yarısı (derece), yaklaşık
+TAKIP_KAZANC = 0.35             # her karede hatanın bu kadarı düzeltilir
+TAKIP_OLU_BOLGE = 0.05          # merkezden bu oranın altındaki hata yok sayılır
+TAKIP_MAKS_ADIM = 2.5           # karede en fazla bu kadar derece (servo hız sınırıyla uyumlu; hedef servodan kaçmaz)
+KAYIP_S = 1.5
+
+
+def _kirp(n: Nokta) -> Nokta:
+    return (max(-90.0, min(90.0, n[0])), max(-45.0, min(45.0, n[1])))
+
+
+def _yaklas(a: float, b: float, maks: float) -> float:
+    return a + max(-maks, min(maks, b - a))
+
+
+@dataclass
+class SesOlayi:
+    t: float
+    aci: Optional[float]           # GCC-PHAT açısı (pozitif sağ), sessizse None
+    drone_olasiligi: Optional[float] = None  # ses modeli yoksa None
+
+
+@dataclass
+class Karar:
+    mik_sabit: bool = True         # True: mikrofonlar tabanda; False: pan ile birlikte dönüyor
+    durum: str = TARAMA
+    konum: Nokta = (0.0, 0.0)
+    _ses: Deque[Tuple[float, Optional[float], Optional[float], float]] = field(default_factory=deque)
+    _son_kararli_ses_t: float = -1e9
+    _ses_hedef_x: float = 0.0
+    _tilt_yon: float = 1.0
+    _tespitler: Deque[bool] = field(default_factory=lambda: deque(maxlen=3))
+    _son_tespit_t: float = -1e9
+    _tarama_hedef: int = 0
+    _son_t: Optional[float] = None
+    gecisler: List[Tuple[float, str]] = field(default_factory=list)
+
+    # ------------------------------------------------------------------ girişler
+    def ses_ekle(self, o: SesOlayi) -> None:
+        # Mikrofonlar pan ile dönüyorsa açı kameraya göredir: mutlak yöne çevir.
+        mutlak = None
+        if o.aci is not None:
+            mutlak = o.aci if self.mik_sabit else self.konum[0] + o.aci
+        self._ses.append((o.t, mutlak, o.drone_olasiligi, self.konum[0]))
+        while self._ses and o.t - self._ses[0][0] > SES_PENCERE_S:
+            self._ses.popleft()
+        hedef = self.kararli_ses()
+        if hedef is not None:
+            self._son_kararli_ses_t = o.t
+            self._ses_hedef_x = max(-90.0, min(90.0, hedef))
+
+    def kararli_ses(self) -> Optional[float]:
+        """Kural sağlanıyorsa sesin (mutlak) pan açısı, değilse None."""
+        if len(self._ses) < 3:
+            return None
+        acilar = [a for _, a, _, _ in self._ses if a is not None]
+        if len(acilar) < SES_ORAN * len(self._ses):
+            return None
+        if max(acilar) - min(acilar) > SES_ACI_ARALIK:
+            return None
+        olas = [p for _, a, p, _ in self._ses if a is not None and p is not None]
+        if olas and sum(olas) / len(olas) < SES_MODEL_ESIK:
+            return None
+        acilar.sort()
+        return acilar[len(acilar) // 2]
+
+    # ------------------------------------------------------------------ adım
+    def adim(self, t: float, tespit: Optional[Tuple[float, float]]) -> Nokta:
+        """Bir kare: ``tespit`` = kutu merkezinin görüntü merkezine göre konumu, (-1..1, -1..1),
+        x sağa, y aşağı pozitif; tespit yoksa None. Yeni gimbal hedefini döndürür."""
+        dt = 0.0 if self._son_t is None else max(0.0, min(0.2, t - self._son_t))
+        self._son_t = t
+        self._tespitler.append(tespit is not None)
+        if tespit is not None:
+            self._son_tespit_t = t
+
+        onceki = self.durum
+        ses_taze = t - self._son_kararli_ses_t < SES_ZAMAN_ASIMI_S
+        if sum(self._tespitler) >= 2 and tespit is not None:
+            self.durum = TAKIP
+        elif self.durum == TAKIP and t - self._son_tespit_t > KAYIP_S:
+            self.durum = SES if ses_taze else TARAMA
+        elif self.durum == TARAMA and t - self._son_kararli_ses_t < 0.2:
+            self.durum = SES
+        elif self.durum == SES and not ses_taze:
+            self.durum = TARAMA
+        if self.durum != onceki:
+            self.gecisler.append((t, self.durum))
+            if self.durum == TARAMA:
+                self._tarama_hedef = 0
+
+        x, y = self.konum
+        if self.durum == TAKIP:
+            if tespit is not None:
+                ex, ey = tespit
+                m = TAKIP_MAKS_ADIM
+                if abs(ex) > TAKIP_OLU_BOLGE:
+                    x += max(-m, min(m, TAKIP_KAZANC * ex * KAMERA_YARI_FOV[0]))
+                if abs(ey) > TAKIP_OLU_BOLGE:
+                    y -= max(-m, min(m, TAKIP_KAZANC * ey * KAMERA_YARI_FOV[1]))
+        elif self.durum == SES:
+            x = _yaklas(x, self._ses_hedef_x, SES_HIZ_DPS * dt)
+            alt, ust = SES_TILT_ARALIK
+            y += self._tilt_yon * SES_TILT_HIZ_DPS * dt
+            if y >= ust:
+                y, self._tilt_yon = ust, -1.0
+            elif y <= alt:
+                y, self._tilt_yon = alt, 1.0
+        else:
+            hedef = TARAMA_NOKTALARI[self._tarama_hedef]
+            uzak = math.hypot(hedef[0] - x, hedef[1] - y)
+            adim = TARAMA_HIZ_DPS * dt
+            if uzak <= adim:
+                x, y = hedef
+                self._tarama_hedef = (self._tarama_hedef + 1) % len(TARAMA_NOKTALARI)
+            elif uzak > 0:
+                x += (hedef[0] - x) / uzak * adim
+                y += (hedef[1] - y) / uzak * adim
+        self.konum = _kirp((x, y))
+        return self.konum

@@ -7,7 +7,8 @@ Planlanan dosyalar:
 | Dosya | Görev |
 |---|---|
 | `degerlendir.py` | `test-seti/` üzerinde metrikleri ölçüp `sonuc.json` yazar (`degerlendir.sh` çağırır) |
-| `drone_takip.py` (yapılacak) | Canlı uygulama: kamera, ses, iki model, takip ve gimbal kontrolü |
+| `drone_takip.py` | Canlı uygulama: ses yoksa tarama, kararlı ses gelince o yöne dönme, kamera drone'u görünce takip. Ses modeli `--ses-model` ile bağlanır |
+| `takip_mantik.py` | Bu kararların donanımdan bağımsız mantığı (tarama, ses kararlılık kuralı, görüntü takibi); `tests/test_takip_mantik.py` ile test edilir |
 | `kamera.py` (yapılacak) | CSI kameradan görüntü okuma, ayrı thread, yalnızca en son kare |
 | `ses_yon.py` | Stereo sesten GCC-PHAT ile yön bulma (kanal takası, kazanç eşitleme, sessizlik eşiği), açı yumuşatma ve açıyı pan servo komutuna çevirme. Yalnızca numpy, donanımdan bağımsız |
 | `servo_pwm.py` | Servoları sysfs PWM ile sürme. Tilt: HAT pin 32 (ECAP0), 1075 us yukarı, 1500 orta, 1850 aşağı sınırı (kırpılır). Pan: HAT pin 33 (EPWM1 kanal B). pwmchip denetleyici adresinden bulunur |
