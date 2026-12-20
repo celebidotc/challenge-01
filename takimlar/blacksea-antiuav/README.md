@@ -1,6 +1,6 @@
 # Sesle yönelen, görüntüyle doğrulayan drone tespit ve takip sistemi
 
-> **Durum:** Görüntü modeli eğitildi ve kartta test setiyle ölçüldü; ses modeli eğitildi ve DDL test oturumları ile kendi mikrofon kayıtlarımızda ölçüldü; mikrofonlar, ses yönü kodu ve servolar kartta denendi. "(yapılacak)" yazan bölümler henüz tamamlanmamış işlerdir.
+> **Durum:** Görüntü modeli eğitildi ve kartta test setiyle ölçüldü; ses modeli eğitildi ve DDL test oturumları ile kendi mikrofon kayıtlarımızda ölçüldü; mikrofonlar, ses yönü kodu ve servolar kartta denendi. Canlı uygulama (`src/drone_takip.py`) kamera, ses ve gimbal'i birleştirir; demo videosu bununla çekildi. Demo iç mekânda, drone elde tutularak çekildi (ayrıntı: "Demo videosu").
 
 İki mikrofonla pervane sesinin geldiği yönü bulup kamerayı o yöne çeviren, görüntüde drone'u tespit edip iki servolu pan-tilt düzeneğiyle kadrajın ortasında tutan, iki yapay zekâ modelini (ses ve görüntü) T3 Gemstone O1'in hızlandırıcısında çalıştıran bir sistem.
 
@@ -26,7 +26,7 @@ Küçük drone'lar tesis, kamp alanı ya da etkinlik alanı gibi korunması gere
 - **Kamera:** Raspberry Pi Camera Module v2 NoIR (Sony IMX219, 62° yatay görüş açısı), MIPI CSI ile karta bağlı. Pan-tilt düzeneğinin üstüne monte edilir.
 - **Mikrofonlar:** 2 adet INMP441 I2S MEMS mikrofon, aralarında 21 cm mesafe, aynı I2S hattında sol ve sağ kanal (stereo, ortak saat). Doğrudan T3-GEM-O1'in 40-pin başlığındaki McASP0 (I2S) girişine bağlıdır; ara kart yoktur.
 - **Gimbal:** 2 servo (pan: alt, tilt: üst) ve plastik pan-tilt braketi. Servolar T3-GEM-O1'in 5V hattından beslenir ve kartın PWM pinlerinden sürülür: pan pin 33 (EPWM1), tilt pin 32 (ECAP0). Kalibrasyon sınırları [`src/README.md`](src/README.md) içinde. Servo besleme hattında 470–1000 µF kondansatör.
-- **Hedef:** Gerçek bir drone (demo videosunda canlı uçuş).
+- **Hedef:** Gerçek bir drone. Demo videosunda iç mekânda elde tutuldu, uçurulmadı (gerekçe: "Demo videosu").
 
 ### Mikrofonların bağlantısı (I2S)
 
@@ -54,7 +54,18 @@ Overlay'i U-Boot açılışta `/boot/uEnv.txt`'den uygular. Geri dönüş: `sudo
 
 Spektrogram, drone sesi modeli, GCC-PHAT yön hesabı, görüntü modeli, takip, PID ve servo kontrolü dahil tüm hesaplama T3-GEM-O1 üzerinde yapılır. Jüri Heyeti'nin çalıştırdığı `degerlendir.sh` mikrofon olmadan, yalnızca `test-seti/` ile çalışır.
 
-Düzenek fotoğrafı: (yapılacak: `docs/duzenek.jpg`)
+Düzenek fotoğrafları (20 Aralık 2026, final düzenek):
+
+![Düzeneğin genel görünümü](docs/duzenek.jpg)
+
+| | |
+|---|---|
+| ![Kamera ve pan-tilt gimbal](docs/duzenek/kamera_gimbal_on.jpg) | ![Sol mikrofon ve gimbal](docs/duzenek/mikrofon_sol_ve_gimbal.jpg) |
+| Kamera (IMX219) pan-tilt gimbal üstünde, altta T3-GEM-O1 | INMP441 mikrofon ve gimbal arkadan |
+| ![Sağ mikrofon](docs/duzenek/mikrofon_sag.jpg) | ![Servo besleme bağlantısı](docs/duzenek/servo_besleme_baglanti.jpg) |
+| INMP441 mikrofon yakın çekim | Servo besleme bağlantısı |
+
+![Güç kaynağı](docs/duzenek/guc_kaynagi.jpg)
 
 ## Kurulum ve çalıştırma
 
@@ -92,7 +103,7 @@ Sistemde kendi eğittiğimiz iki model çalışır: görüntü modeli C7x hızla
 - **Model dosyaları:** [`model/drone_dedektor/`](model/drone_dedektor/) (ModelMaker paketi: `model/model.onnx`, `artifacts/` TIDL derlemesi, `param.yaml`; ayrıntı ve SHA256: [`model/README.md`](model/README.md)).
 - **Görev türü:** Nesne tespiti.
 - **Başarım metriği ve gerekçesi:** **mAP@0.5.** Takip için drone'un kadrajda doğru yerde bulunması gerekir; kutunun kabaca doğru olması (IoU ≥ 0,5) servoyu doğru yöne çevirmeye yeter. Ek metrikler: precision, recall, FPS, ortalama ve p95 gecikme.
-- **Eğitim verisi:** [DUT Anti-UAV tespit seti](https://github.com/wangdongdut/DUT-Anti-UAV) (Apache-2.0): eğitim bölümü 5.200 RGB görüntü (1920×1080 ağırlıklı), tek sınıf (UAV → `drone`), Pascal VOC XML kutular; COCO JSON'a `training/gorsel/dut_voc2coco.py` ile çevrildi. Doğrulama: aynı setin val bölümü (2.600 görüntü). (yapılacak: DUT takip setinden seyrek kareler ek eğitim verisi olarak denenecek.)
+- **Eğitim verisi:** [DUT Anti-UAV tespit seti](https://github.com/wangdongdut/DUT-Anti-UAV) (Apache-2.0): eğitim bölümü 5.200 RGB görüntü (1920×1080 ağırlıklı), tek sınıf (UAV → `drone`), Pascal VOC XML kutular; COCO JSON'a `training/gorsel/dut_voc2coco.py` ile çevrildi. Doğrulama: aynı setin val bölümü (2.600 görüntü). DUT takip setinden ek kareler ikinci eğitimde denendi, test setinde daha kötü sonuç verdiği için kullanılmadı ("Sonuçlar" bölümü).
 - **Test verisi:** `test-seti/` altında, nesne tespiti biçiminde (`siniflar.txt`, `goruntuler/`, YOLO `etiketler/`): DUT Anti-UAV **test** bölümünden (2.200 görüntü) sabit tohumla seçilen 500 görüntü. Bu bölüm eğitimde ve model seçiminde hiç kullanılmadı.
 - **Eğitim süreci:** PC'de (RTX 3050 4 GB, WSL2 Ubuntu 22.04), TI edgeai-tensorlab ModelMaker ile COCO'da önceden eğitilmiş ağırlıktan ince ayar: 50 epoch, batch 8, çok ölçekli eğitim (448–768), mosaic/mixup/HSV/yatay çevirme (YOLOX varsayılanları), ~4 saat. Ayrıntı ve kurulum notları: [`training/gorsel/README.md`](training/gorsel/README.md).
 - **Hızlandırıcıya derleme:** ModelMaker → edgeai-benchmark → TIDL 11.0 (`t3-gem-o1-edgeai 11.0` ile aynı sürüm), 8-bit nicemleme, 25 kare kalibrasyon. Kartta onnxruntime `TIDLExecutionProvider` ile çalışır (`src/dedektor.py`).
@@ -108,7 +119,7 @@ Sistemde kendi eğittiğimiz iki model çalışır: görüntü modeli C7x hızla
 - **Eğitim verisi:** Drone var: DDL gerçek drone ses kayıtlarının eğitim oturumları (CC BY 4.0) ve kendi drone'umuzun INMP441 kayıtları (≈2,2 dk). Drone yok: MUSAN ve Speech Commands arka plan sesleri (DDL'de drone'suz kayıt yok), kendi INMP441 ortam kayıtlarımız (≈2,8 dk) ve anında üretilen renkli gürültü. Ayrıntı, atıf ve kısayol öğrenmeye karşı alınan önlemler: [`training/ses/README.md`](training/ses/README.md).
 - **Test verisi:** (1) DDL'nin 6 test oturumu (2.322 adet 1 sn pencere; drone var 1.161, drone yok 1.161 MUSAN test dosyalarından). Oturum bazında ayrıldı; eğitimde ve model seçiminde kullanılmadı. (2) Eğitimde kullanılmamış, ayrı alınmış iki INMP441 kaydı (30 sn drone'suz oda, 30 sn drone) ve bir telefon kaydı. Ham ses repoda yoktur (DDL 12,6 GB; kendi kayıtlarımızda kişisel ses var).
 - **Eğitim süreci:** PC'de (RTX 3050 4 GB, WSL2), PyTorch, 30 epoch × 25.600 rastgele örnek, batch 128, AdamW (lr 2e-3), ≈24 dk. En iyi epoch (8) yalnızca doğrulama F1'i ile seçildi. Betikler: [`training/ses/`](training/ses/).
-- **Hızlandırıcıda / CPU'da çalışan kısım:** Ses modeli, spektrogram hesabı ve GCC-PHAT yön bulma ARM CPU'da; ses I2S ile doğrudan karta gelir; servo PWM üretimi de T3-GEM-O1'de. C7x görüntü modeline ayrılmıştır. Ses modeli küçük olduğu (≈0,3 M parametre, saniyede birkaç pencere) ve TIDL derlemesine yarışma süresi içinde zaman kalmadığı için C7x'e taşınmadı; katmanları (Conv, BatchNorm, ReLU, MaxPool, GlobalAveragePool, Gemm) TIDL'in desteklediği türdendir. Kartta CPU gecikmesi: (yapılacak, ölçülmedi).
+- **Hızlandırıcıda / CPU'da çalışan kısım:** Ses modeli, spektrogram hesabı ve GCC-PHAT yön bulma ARM CPU'da; ses I2S ile doğrudan karta gelir; servo PWM üretimi de T3-GEM-O1'de. C7x görüntü modeline ayrılmıştır. Ses modeli küçük olduğu (≈0,3 M parametre, saniyede birkaç pencere) ve TIDL derlemesine yarışma süresi içinde zaman kalmadığı için C7x'e taşınmadı; katmanları (Conv, BatchNorm, ReLU, MaxPool, GlobalAveragePool, Gemm) TIDL'in desteklediği türdendir. Kartta CPU gecikmesi ayrıca ölçülmedi.
 
 ### Veri setleri
 
@@ -214,13 +225,17 @@ Sahaya geçiş için sıradaki adımlar: kendi kameramızla ayrı bir günde çe
 
 ## Demo videosu
 
-(yapılacak) YouTube bağlantısı (liste dışı ya da herkese açık), 30–90 saniye, kesintisiz ve kurgusuz canlı çekim.
+**Video:** VIDEO_BAGLANTISI (YouTube, 54 sn, kesintisiz ve kurgusuz canlı çekim)
 
-Planlanan akış:
+Videoda düzenek (solda) ve kartın canlı görüntü yayını (dizüstü bilgisayarda, `http://<kart-ip>:8080`) birlikte görünür. Uygulama "Kurulum ve çalıştırma" bölümündeki komutla, `src/drone_takip.py --en-buyuk-kutu` ile çalıştırıldı; tüm hesaplama T3-GEM-O1 üzerindedir, bilgisayar yalnızca yayını gösterir.
+
+**Çekim koşulu hakkında açık not:** Demo 20 Aralık 2026 akşamı, teslimden kısa süre önce çekildi. Dışarısı karanlık olduğu için çekim iç mekânda yapıldı; iç mekânda drone uçurmak güvenli olmadığından **drone uçurulmadı, elde tutularak** hareket ettirildi. Bu yüzden videodaki ses, mesafe ve hareket gerçek bir uçuştan farklıdır; videoyu uçuş başarımının ölçümü olarak değil, sistemin kartta canlı çalıştığının gösterimi olarak sunuyoruz. Takımımız sonraki aşamalara kalırsa, aynı sistemi **dış mekânda, drone uçarken** yeniden çekip paylaşacağız.
+
+Sistemin hedeflediği akış (uçuşlu çekimde gösterilecek):
 
 1. Drone kadraj dışındayken sistemin sesi duyup kamerayı o yöne çevirmesi.
 2. Görüntü modelinin drone'u tespit edip doğrulaması ve pan-tilt ile takibe başlaması.
-3. **Drone kadrajdan çıktığında sistemin onu sesle yeniden bulup tekrar kadraja alması.**
+3. Drone kadrajdan çıktığında sistemin onu sesle yeniden bulup tekrar kadraja alması.
 
 ## Bu yarışmadaki katkı
 
