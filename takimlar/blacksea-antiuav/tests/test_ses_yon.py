@@ -22,7 +22,7 @@ from ses_yon import (AciYumusatici, PanServoEsleme, SesYonAyar,  # noqa: E402
                      SesYonKestirici, aci_to_tau, gcc_phat, s32_to_float, tau_to_aci)
 
 FS = 44100
-D = 0.12
+D = 0.21  # final düzenekteki mikrofon arası
 BLOK = 4096
 
 

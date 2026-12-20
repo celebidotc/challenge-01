@@ -116,7 +116,7 @@ def aci_to_tau(aci_der: float, mik_arasi_m: float, ses_hizi: float = SES_HIZI_M_
 @dataclass
 class SesYonAyar:
     fs: int = 44100
-    mik_arasi_m: float = 0.12
+    mik_arasi_m: float = 0.21  # final düzenekte ölçüldü (20 Aralık 2026)
     ses_hizi: float = SES_HIZI_M_S
     # Ham kanal sırasını (sol, sağ) fiziksel sıraya çevirmek için True: kanal 0 sağdaki mikrofon.
     kanal_takas: bool = True
