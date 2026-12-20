@@ -145,3 +145,28 @@ def test_kalman_tespit_kacinca_tahminle_devam_eder():
     kos(k, 0, 3, tespit=_hareketli_tespit(15.0, kayip=lambda t: 2.0 < t < 2.6))
     assert k.durum == TAKIP
     assert k.konum[0] == pytest.approx(10 + 15 * 3, abs=4)
+
+
+def test_taramada_bulanik_tek_tespitte_durup_dogrular_ve_takibe_gecer():
+    # Drone dünyada sabit (40, 20). Gimbal hareket ederken bulanıklık yüzünden yalnızca her 4 karede bir
+    # görülür (3 karede 2 kuralı tek başına asla sağlanmaz); gimbal durunca her karede görülür.
+    k = Karar()
+    drone = (40.0, 20.0)
+    onceki = [k.konum]
+    sayac = [0]
+
+    def tespit(t, k):
+        ex = (drone[0] - k.konum[0]) / tm.KAMERA_YARI_FOV[0]
+        ey = -(drone[1] - k.konum[1]) / tm.KAMERA_YARI_FOV[1]
+        hareket = abs(k.konum[0] - onceki[0][0]) + abs(k.konum[1] - onceki[0][1])
+        onceki[0] = k.konum
+        sayac[0] += 1
+        if abs(ex) > 1 or abs(ey) > 1:
+            return None
+        if hareket > 0.3 and sayac[0] % 4:
+            return None
+        return (ex, ey)
+
+    kos(k, 0, 30, tespit=tespit)
+    assert k.durum == TAKIP
+    assert abs(k.konum[0] - drone[0]) < 3 and abs(k.konum[1] - drone[1]) < 3

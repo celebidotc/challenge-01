@@ -50,6 +50,8 @@ TAKIP_KAZANC = 0.35             # her karede hatanın bu kadarı düzeltilir
 TAKIP_OLU_BOLGE = 0.05          # merkezden bu oranın altındaki hata yok sayılır
 TAKIP_MAKS_ADIM = 2.5           # karede en fazla bu kadar derece (servo hız sınırıyla uyumlu; hedef servodan kaçmaz)
 KAYIP_S = 1.5
+TESPIT_BEKLE_S = 0.6            # tarama/ses sırasında tek kare tespit gelirse gimbal bu kadar durur:
+                                # hareket bulanıklığı olmadan sonraki kareler tespiti doğrulayabilsin
 # Kalman filtresi (sabit hız modeli, eksen başına): drone'un mutlak açısı ve açısal hızı
 KALMAN_IVME = 60.0      # süreç gürültüsü: drone'un açısal ivmesi, derece/s² (büyük = hızlı manevraya uyar)
 KALMAN_OLCUM = 1.5      # ölçüm gürültüsü: kutu merkezinin açısal hatası, derece
@@ -198,6 +200,8 @@ class Karar:
                     x += max(-m, min(m, TAKIP_KAZANC * hata_x))
                 if abs(hata_y) > TAKIP_OLU_BOLGE * KAMERA_YARI_FOV[1]:
                     y += max(-m, min(m, TAKIP_KAZANC * hata_y))
+        elif t - self._son_tespit_t < TESPIT_BEKLE_S:
+            pass  # bir an drone görüldü: dur ve sonraki karelerde doğrula
         elif self.durum == SES:
             x = _yaklas(x, self._ses_hedef_x, SES_HIZ_DPS * dt)
             alt, ust = SES_TILT_ARALIK

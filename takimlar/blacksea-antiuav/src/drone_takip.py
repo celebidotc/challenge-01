@@ -112,6 +112,10 @@ def main():
     p.add_argument("--yayin", type=int, default=8080, help="canlı görüntü HTTP portu (0: kapalı)")
     p.add_argument("--sure", type=float, default=0, help="saniye (0 = Ctrl+C'ye kadar)")
     p.add_argument("--kuru", action="store_true", help="servo sürme")
+    p.add_argument("--kamera-ters-x", action="store_true",
+                   help="takip sağ-sol ters gidiyorsa (kamera aynalı/ters takılı)")
+    p.add_argument("--kamera-ters-y", action="store_true",
+                   help="takip yukarı-aşağı ters gidiyorsa (kamera baş aşağı takılı)")
     a = p.parse_args()
 
     import cv2
@@ -154,10 +158,15 @@ def main():
             tespit = None
             if len(kutular):
                 x0, y0, x1, y1, s = kutular[0]
-                tespit = (((x0 + x1) / 2 - W / 2) / (W / 2), ((y0 + y1) / 2 - H / 2) / (H / 2))
+                tespit = (((x0 + x1) / 2 - W / 2) / (W / 2) * (-1 if a.kamera_ters_x else 1),
+                          ((y0 + y1) / 2 - H / 2) / (H / 2) * (-1 if a.kamera_ters_y else 1))
             with kilit:
+                onceki_ds = karar.durum
                 hedef = karar.adim(time.monotonic(), tespit)
                 ds = karar.durum
+            if ds != onceki_ds:  # geçişler kalıcı satır olarak yazılsın (teşhis için)
+                kutu = "" if tespit is None else f" (kutu x {tespit[0]:+.2f} y {tespit[1]:+.2f})"
+                print(f"\n[{time.monotonic() - bas:6.1f} s] {onceki_ds} -> {ds}{kutu}", flush=True)
                 seviye, aci, olas = durum["ses"]
             p_us, t_us = gimbal.git(hedef)
             aci_y = "--" if aci is None else f"{aci:+.0f}"
