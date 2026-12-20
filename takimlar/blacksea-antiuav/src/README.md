@@ -2,7 +2,7 @@
 
 Kart üzerinde çalışan uygulamanın ve çıkarım kodunun kaynak kodu. Çıkarımın tamamı T3-GEM-O1 üzerinde yapılır; kurulum tamamlandıktan sonra uygulama internet bağlantısı olmadan çalışır.
 
-Planlanan dosyalar:
+Dosyalar:
 
 | Dosya | Görev |
 |---|---|
@@ -10,7 +10,6 @@ Planlanan dosyalar:
 | `drone_takip.py` | Canlı uygulama: ses yoksa tarama, kararlı ses gelince o yöne dönme, kamera drone'u görünce takip. Ses modeli `model/drone_ses/ses_dedektor.onnx` varsayılan olarak yüklenir (`--ses-model ''` ile kapatılır; `ses_ozellik.py` `training/ses/` ya da `src/` altında olmalı). Görüş açısı ölçümü `--fov-olc`, takip ayarı `--fov`, `--gecikme`, `--kamera-ters-x/-y`; `--en-buyuk-kutu`: aynı karede birden fazla aday kutu olursa alanı en büyüğü takip edilir; `--ogren-s`/`--yoksay`: sabit yanlış alarmları yok say; `--min-alan`: küçük kutuları at |
 | `takip_mantik.py` | Bu kararların donanımdan bağımsız mantığı (tarama, ses kararlılık kuralı, görüntü takibi); `tests/test_takip_mantik.py` ile test edilir |
 | `izci.py` | Model drone'u birkaç kare kaçırınca kutuyu sürdüren şablon izci ve takipteyken yakın zayıf kutuları kabul eden seçim; `tests/test_izci.py` |
-| `kamera.py` (yapılacak) | CSI kameradan görüntü okuma, ayrı thread, yalnızca en son kare |
 | `ses_yon.py` | Stereo sesten GCC-PHAT ile yön bulma (kanal takası, kazanç eşitleme, sessizlik eşiği), açı yumuşatma ve açıyı pan servo komutuna çevirme. Yalnızca numpy, donanımdan bağımsız |
 | `servo_pwm.py` | Servoları sysfs PWM ile sürme. Tilt: HAT pin 32 (ECAP0), 1075 us yukarı, 1500 orta, 1850 aşağı sınırı (kırpılır). Pan: HAT pin 33 (EPWM1 kanal B). pwmchip denetleyici adresinden bulunur |
 | `gimbal_senaryo.py` | İki servo birlikte: x (pan, -90..+90) / y (tilt, -45..+45) koordinatlarıyla tarama turu, sese hızlı ama yumuşak dönüş, dairesel drone takibi. Ses yokken sürekli tarama `tarama_dongusu` ile |
@@ -19,7 +18,6 @@ Planlanan dosyalar:
 | `servo_deneme.py` | Tilt servosu denemesi (onaylı son hal): ortadan yukarı, aşağı, tekrar orta; yumuşak 50 adım |
 | `ses_yon_servo.py` | Canlı: `arecord` ile mikrofonları okur; drone sesi modeli "drone var" derse pan servosunu sesin yönüne çevirir (`--ses-model-yok` ile model kapatılır) |
 | `ses_model.py` | Drone sesi modelinin canlı çıkarımı: son 1 sn → tek kanal, 16 kHz (eğitimdeki `resample_poly` ile birebir aynı numpy uygulaması) → log-mel (`training/ses/ses_ozellik.py`) → onnxruntime, ARM CPU. Varsayılan 0,5 sn'de bir çalışır |
-| `gimbal.py` (yapılacak) | Görüntüdeki kutuya göre PID ile pan-tilt takibi |
 
 ## Tilt servosu denemesi (`servo_deneme.py`)
 

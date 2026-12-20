@@ -11,7 +11,7 @@ Küçük drone'lar tesis, kamp alanı ya da etkinlik alanı gibi korunması gere
 1. **Ses:** İki mikrofonlu dizi sürekli dinler. Kendi eğittiğimiz ses modeli "drone sesi var mı?" sorusunu yanıtlar, sinyal işleme (GCC-PHAT) sesin sağdan mı soldan mı, hangi açıdan geldiğini bulur.
 2. **Yönelme:** Pan servosu kamerayı sesin geldiği yöne çevirir.
 3. **Görüntü:** Kendi eğittiğimiz görüntü modeli kameradaki drone'u tespit eder ve doğrular.
-4. **Takip:** Drone'un kutusu ile görüntü merkezi arasındaki fark PID kontrolcüsüyle servolara verilir; drone kadrajın ortasında tutulur. Drone kaybolursa sistem kısa bir süre son yönde arar, sonra ses ile yeniden yönelir.
+4. **Takip:** Drone'un kutusu ile görüntü merkezi arasındaki fark açıya çevrilip servolara verilir (varsayılan "dur-bak-dön" kipi; ayrıntı: "Sınırlar ve sahaya geçiş"); drone kadrajın ortasında tutulur. Drone kaybolursa sistem kısa bir süre son yönde arar, sonra ses ile yeniden yönelir.
 
 Çıkarımın kartta (uçta) yapılmasının gerekçeleri:
 
@@ -22,10 +22,10 @@ Küçük drone'lar tesis, kamp alanı ya da etkinlik alanı gibi korunması gere
 
 ## Donanım düzeneği
 
-- **T3 Gemstone O1 geliştirme kartı:** Kamera, iki yapay zekâ modeli, yön hesabı, takip ve PID.
+- **T3 Gemstone O1 geliştirme kartı:** Kamera, iki yapay zekâ modeli, yön hesabı ve takip.
 - **Kamera:** Raspberry Pi Camera Module v2 NoIR (Sony IMX219, 62° yatay görüş açısı), MIPI CSI ile karta bağlı. Pan-tilt düzeneğinin üstüne monte edilir.
 - **Mikrofonlar:** 2 adet INMP441 I2S MEMS mikrofon, aralarında 21 cm mesafe, aynı I2S hattında sol ve sağ kanal (stereo, ortak saat). Doğrudan T3-GEM-O1'in 40-pin başlığındaki McASP0 (I2S) girişine bağlıdır; ara kart yoktur.
-- **Gimbal:** 2 servo (pan: alt, tilt: üst) ve plastik pan-tilt braketi. Servolar T3-GEM-O1'in 5V hattından beslenir ve kartın PWM pinlerinden sürülür: pan pin 33 (EPWM1), tilt pin 32 (ECAP0). Kalibrasyon sınırları [`src/README.md`](src/README.md) içinde. Servo besleme hattında 470–1000 µF kondansatör.
+- **Gimbal:** 2 servo (pan: alt, tilt: üst) ve plastik pan-tilt braketi. Servolar harici 5 V laboratuvar güç kaynağından beslenir (GND kartla ortak) ve kartın PWM pinlerinden sürülür: pan pin 33 (EPWM1), tilt pin 32 (ECAP0). Kalibrasyon sınırları [`src/README.md`](src/README.md) içinde. Servo besleme hattında 470–1000 µF kondansatör. İlk denemelerde servolar kartın 5V hattından besleniyordu; servolar akım çektiğinde kart kendini kapatıyor, ardından hızlandırıcılar kilitli kalıp kartın yeniden başlatılması gerekiyordu. Bu yüzden servo beslemesi harici kaynağa alındı (fotoğraflar aşağıda).
 - **Hedef:** Gerçek bir drone. Demo videosunda iç mekânda elde tutuldu, uçurulmadı (gerekçe: "Demo videosu").
 
 ### Mikrofonların bağlantısı (I2S)
@@ -52,7 +52,7 @@ arecord -D hw:0,0 -c 2 -f S32_LE -r 44100 -d 5 deneme.wav
 
 Overlay'i U-Boot açılışta `/boot/uEnv.txt`'den uygular. Geri dönüş: `sudo cp /boot/uEnv.txt.bak-i2s /boot/uEnv.txt`; kart açılmazsa U-Boot seri konsolunda `ums 0 mmc 0` ile eMMC'yi bilgisayara bağlayıp aynı kopyalama yapılır.
 
-Spektrogram, drone sesi modeli, GCC-PHAT yön hesabı, görüntü modeli, takip, PID ve servo kontrolü dahil tüm hesaplama T3-GEM-O1 üzerinde yapılır. Jüri Heyeti'nin çalıştırdığı `degerlendir.sh` mikrofon olmadan, yalnızca `test-seti/` ile çalışır.
+Spektrogram, drone sesi modeli, GCC-PHAT yön hesabı, görüntü modeli, takip ve servo kontrolü dahil tüm hesaplama T3-GEM-O1 üzerinde yapılır. Jüri Heyeti'nin çalıştırdığı `degerlendir.sh` mikrofon olmadan, yalnızca `test-seti/` ile çalışır.
 
 Düzenek fotoğrafları (20 Aralık 2026, final düzenek):
 
@@ -107,7 +107,7 @@ Sistemde kendi eğittiğimiz iki model çalışır: görüntü modeli C7x hızla
 - **Test verisi:** `test-seti/` altında, nesne tespiti biçiminde (`siniflar.txt`, `goruntuler/`, YOLO `etiketler/`): DUT Anti-UAV **test** bölümünden (2.200 görüntü) sabit tohumla seçilen 500 görüntü. Bu bölüm eğitimde ve model seçiminde hiç kullanılmadı.
 - **Eğitim süreci:** PC'de (RTX 3050 4 GB, WSL2 Ubuntu 22.04), TI edgeai-tensorlab ModelMaker ile COCO'da önceden eğitilmiş ağırlıktan ince ayar: 50 epoch, batch 8, çok ölçekli eğitim (448–768), mosaic/mixup/HSV/yatay çevirme (YOLOX varsayılanları), ~4 saat. Ayrıntı ve kurulum notları: [`training/gorsel/README.md`](training/gorsel/README.md).
 - **Hızlandırıcıya derleme:** ModelMaker → edgeai-benchmark → TIDL 11.0 (`t3-gem-o1-edgeai 11.0` ile aynı sürüm), 8-bit nicemleme, 25 kare kalibrasyon. Kartta onnxruntime `TIDLExecutionProvider` ile çalışır (`src/dedektor.py`).
-- **Hızlandırıcıda / CPU'da çalışan kısım:** Dedektörün tamamı (NMS dahil, 271/271 düğüm) C7x'te; görüntü okuma, yeniden boyutlandırma, takip ve PID ARM CPU'da.
+- **Hızlandırıcıda / CPU'da çalışan kısım:** Dedektörün tamamı (NMS dahil, 271/271 düğüm) C7x'te; görüntü okuma, yeniden boyutlandırma, takip ve servo kontrolü ARM CPU'da.
 - **Hazır model kullanıldıysa:** Başlangıç ağırlıkları TI'nin COCO'da eğittiği `yolox_tiny_lite_416x416_20220217_checkpoint.pth` (TI edgeai-modelzoo, BSD-3-Clause; mimari YOLOX, Apache-2.0). Drone sınıfı için tamamı kendimiz ince ayarladık.
 
 **2. Ses modeli: drone sesi sınıflandırma**
@@ -243,14 +243,16 @@ Proje bu yarışma için geliştirilmiştir.
 
 ## Kullanılan yapay zekâ araçları
 
-Claude (Anthropic): araştırma, planlama, donanım seçimi, repo kurulumu ve kod yazımında yardım. (yapılacak: kullanılan diğer araçlar eklenecek)
+Claude (Anthropic): araştırma, planlama, donanım seçimi, repo kurulumu ve kod yazımında yardım. 
+
+ChatGPT (OpenAI): yalnızca fikir aşamasında ve veri setleri hakkında birkaç soru için kullanıldı; koda ve sonuçlara doğrudan katkısı yoktur.
 
 ## Takım ve lisans
 
 - **Takım:** BlackSea-AntiUAV
 - **Takım Kaptanı:** celebidotc
-- **Üyeler:** (yapılacak: GitHub kullanıcı adları)
-- **Danışman:** Yok. Takımda lise öğrencisi yok (bir üniversite mezunu, bir üniversite öğrencisi), bu yüzden danışman zorunlu değildir.
+- **Üyeler:** celebidotc (takım tek kişidir)
+- **Danışman:** Yok. Takımda lise öğrencisi yok, bu yüzden danışman zorunlu değildir.
 - **Lisans:** Bu repodaki çalışmalar referans repodaki lisans koşullarına tabidir; [LICENSE](LICENSE) dosyasına bakın.
 - **Üçüncü taraf model, veri seti ve kütüphaneler:**
   - DUT Anti-UAV tespit seti, Apache-2.0 (ayrıntı: "Veri setleri" bölümü).
