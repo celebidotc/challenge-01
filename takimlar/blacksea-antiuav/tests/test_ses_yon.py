@@ -428,3 +428,23 @@ def test_tarama_dongusu_kesilince_durur():
 
     assert gs.tarama_dongusu(g, kesildi=kesildi, gercek_zaman=False) is True
     assert len(g.pan.komutlar) == 1000
+
+
+def test_pan_aci_kalibre_darbeye_cevrilir(tmp_path):
+    kok = sahte_sysfs(tmp_path)
+    s = servo_pwm.SysfsServo(servo_pwm.PAN_PIN, sysfs_kok=kok)
+    assert s.darbe_us(90) == 1500
+    assert s.darbe_us(180) == pytest.approx(600)   # +90: sağ (küçük darbe)
+    assert s.darbe_us(0) == pytest.approx(2200)    # -90: sol (büyük darbe)
+
+
+def test_canli_betik_pan_adimi_sinirli(tmp_path):
+    x = np.concatenate([sessizlik(BLOK * 12), kart_stereo(60, n=BLOK * 30)])
+    wav = tmp_path / "sag.wav"
+    wav_yaz(wav, x)
+    args = ses_yon_servo.arguman_ayristir(["--wav", str(wav), "--kuru"])
+    pan = servo_pwm.SahteServo()
+    ses_yon_servo.calistir(args, pan=pan)
+    k = pan.komutlar
+    assert max(abs(b - a) for a, b in zip(k, k[1:])) <= args.maks_adim + 1e-9
+    assert k[-1] > 130  # sağdaki sese döndü

@@ -50,6 +50,7 @@ python3 takimlar/blacksea-antiuav/src/ses_yon_servo.py --kazanc-olc 5
 Sık kullanılan ayarlar:
 
 - `--mik-arasi-cm`: iki mikrofonun ses delikleri arası (varsayılan 21, final düzenekte ölçülen değer). Mikrofonlar yer değiştirirse yeniden ölçüp girin.
+- Pan, kartta kalibre edilen eşlemeyle sürülür (orta 1500 us, sağ 600, sol 2200; `servo_pwm.py`). `--maks-adim`: pan'ın bir blokta (~93 ms) en fazla döneceği derece (varsayılan 12). Çıkışta (Ctrl+C) pan yavaşça ortaya döner, sonra PWM kapanır.
 - `--ters`: servo sesin tersi yöne dönüyorsa.
 - `--mod goreli`: mikrofonlar kamerayla birlikte dönüyorsa (varsayılan `mutlak`: mikrofonlar sabit).
 - `--esik`: sessizlik eşiği, gürültü tabanının katı (varsayılan 2.5; oda denemesinde drone sesi 5 m'de 4-6x idi).
