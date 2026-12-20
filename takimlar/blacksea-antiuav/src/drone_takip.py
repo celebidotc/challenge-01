@@ -112,6 +112,8 @@ def main():
     p.add_argument("--yayin", type=int, default=8080, help="canlı görüntü HTTP portu (0: kapalı)")
     p.add_argument("--sure", type=float, default=0, help="saniye (0 = Ctrl+C'ye kadar)")
     p.add_argument("--kuru", action="store_true", help="servo sürme")
+    p.add_argument("--gecikme", type=float, default=0.15,
+                   help="kamera+model gecikmesi, sn (takip drone'u aşıp salınıyorsa büyüt, geç kalıyorsa küçült)")
     p.add_argument("--kamera-ters-x", action="store_true",
                    help="takip sağ-sol ters gidiyorsa (kamera aynalı/ters takılı)")
     p.add_argument("--kamera-ters-y", action="store_true",
@@ -130,7 +132,7 @@ def main():
         gimbal = Gimbal(SysfsServo(PAN_PIN, darbe_siniri=(PAN_MIN_US, PAN_MAKS_US)), SysfsServo(TILT_PIN))
     gimbal.git((0.0, 0.0))
 
-    karar = Karar(mik_sabit=(a.mod == "mutlak"))
+    karar = Karar(mik_sabit=(a.mod == "mutlak"), goruntu_gecikme_s=a.gecikme)
     kilit = threading.Lock()
     durum = {"ses": (0.0, None, None)}
     print("Gürültü tabanı ölçülüyor: 1 sn sessiz olun...", flush=True)

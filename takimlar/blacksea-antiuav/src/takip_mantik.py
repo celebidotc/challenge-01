@@ -48,7 +48,7 @@ SES_TILT_HIZ_DPS = 15.0
 KAMERA_YARI_FOV = (31.0, 24.0)  # IMX219 yatay/dikey görüş açısının yarısı (derece), yaklaşık
 TAKIP_KAZANC = 0.35             # her karede hatanın bu kadarı düzeltilir
 TAKIP_OLU_BOLGE = 0.05          # merkezden bu oranın altındaki hata yok sayılır
-TAKIP_MAKS_ADIM = 2.5           # karede en fazla bu kadar derece (servo hız sınırıyla uyumlu; hedef servodan kaçmaz)
+TAKIP_MAKS_ADIM = 1.5           # karede en fazla bu kadar derece (hızlı dönüş bulanıklık yapar, tespit kaçar)
 KAYIP_S = 1.5
 TESPIT_BEKLE_S = 0.6            # tarama/ses sırasında tek kare tespit gelirse gimbal bu kadar durur:
                                 # hareket bulanıklığı olmadan sonraki kareler tespiti doğrulayabilsin
@@ -57,6 +57,11 @@ KALMAN_IVME = 60.0      # süreç gürültüsü: drone'un açısal ivmesi, derec
 KALMAN_OLCUM = 1.5      # ölçüm gürültüsü: kutu merkezinin açısal hatası, derece
 KALMAN_ONGORU_S = 0.15  # servo gecikmesi için bu kadar ileriyi hedefle
 KALMAN_SONUM = 0.9      # tespit yokken hız her karede bu oranla söner (tahmin sonsuza kaçmasın)
+KALMAN_MAKS_HIZ = 40.0  # kestirilen açısal hız bununla sınırlı, derece/s
+TAHMIN_S = 0.3          # tespit kaçınca en fazla bu kadar süre tahmine göre dön; sonra olduğun yerde bekle
+GORUNTU_GECIKME_S = 0.15  # kamera + model gecikmesi: kare, gimbal'in bu kadar önceki konumunda çekildi.
+                          # Bunu hesaba katmazsak gimbal dönerken drone da aynı yöne kayıyormuş gibi görünür
+                          # ve takip kendini besleyip drone'u aşar (20 Aralık kart denemesi).
 
 
 def _kirp(n: Nokta) -> Nokta:
@@ -96,7 +101,8 @@ class Kalman1B:
                   [P[1][0] - k1 * P[0][0], P[1][1] - k1 * P[0][1]]]
 
     def ongoru(self, s: float) -> float:
-        return self.x[0] + self.x[1] * s
+        v = max(-KALMAN_MAKS_HIZ, min(KALMAN_MAKS_HIZ, self.x[1]))
+        return self.x[0] + v * s
 
 
 @dataclass
@@ -109,6 +115,7 @@ class SesOlayi:
 @dataclass
 class Karar:
     mik_sabit: bool = True         # True: mikrofonlar tabanda; False: pan ile birlikte dönüyor
+    goruntu_gecikme_s: float = GORUNTU_GECIKME_S
     durum: str = TARAMA
     konum: Nokta = (0.0, 0.0)
     _ses: Deque[Tuple[float, Optional[float], Optional[float], float]] = field(default_factory=deque)
@@ -120,6 +127,7 @@ class Karar:
     _son_tespit_t: float = -1e9
     _tarama_hedef: int = 0
     _son_t: Optional[float] = None
+    _gecmis: Deque[Tuple[float, Nokta]] = field(default_factory=lambda: deque(maxlen=200))
     gecisler: List[Tuple[float, str]] = field(default_factory=list)
 
     # ------------------------------------------------------------------ girişler
@@ -181,9 +189,11 @@ class Karar:
             self._kf = None
         if self.durum == TAKIP:
             # Ölçüm: drone'un mutlak açısı = gimbal açısı + kutunun merkezden açısal kayması
+            # Kare gecikmeli geldiği için kutunun kayması, gimbal'in kare çekildiği andaki konumuna göredir.
             z = None
             if tespit is not None:
-                z = (x + tespit[0] * KAMERA_YARI_FOV[0], y - tespit[1] * KAMERA_YARI_FOV[1])
+                kx, ky = self._konum_once(t - self.goruntu_gecikme_s)
+                z = (kx + tespit[0] * KAMERA_YARI_FOV[0], ky - tespit[1] * KAMERA_YARI_FOV[1])
             if self._kf is None:
                 self._kf = (Kalman1B(z[0]), Kalman1B(z[1])) if z else None
             elif dt > 0:
@@ -191,8 +201,8 @@ class Karar:
                     kf.tahmin(dt, z is not None)
                     if z is not None:
                         kf.guncelle(z[i])
-            if self._kf is not None:
-                # Tespit kaçsa da (KAYIP_S'ye kadar) tahmin edilen yöne gitmeye devam eder.
+            if self._kf is not None and t - self._son_tespit_t <= TAHMIN_S:
+                # Tespit kısa süre kaçarsa tahmin edilen yöne gitmeye devam eder; uzun kaçarsa bekler.
                 hx, hy = (kf.ongoru(KALMAN_ONGORU_S) for kf in self._kf)
                 m = TAKIP_MAKS_ADIM
                 hata_x, hata_y = hx - x, hy - y
@@ -221,4 +231,12 @@ class Karar:
                 x += (hedef[0] - x) / uzak * adim
                 y += (hedef[1] - y) / uzak * adim
         self.konum = _kirp((x, y))
+        self._gecmis.append((t, self.konum))
         return self.konum
+
+    def _konum_once(self, t: float) -> Nokta:
+        """Gimbal'in ``t`` anındaki (komut) konumu; geçmiş yetmezse en eskisi."""
+        for tt, k in reversed(self._gecmis):
+            if tt <= t:
+                return k
+        return self._gecmis[0][1] if self._gecmis else self.konum

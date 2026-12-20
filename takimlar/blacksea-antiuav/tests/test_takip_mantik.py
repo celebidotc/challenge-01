@@ -170,3 +170,31 @@ def test_taramada_bulanik_tek_tespitte_durup_dogrular_ve_takibe_gecer():
     kos(k, 0, 30, tespit=tespit)
     assert k.durum == TAKIP
     assert abs(k.konum[0] - drone[0]) < 3 and abs(k.konum[1] - drone[1]) < 3
+
+
+@pytest.mark.parametrize("gecikme_kare", [2, 4, 6])
+def test_gecikmeli_kamerada_takip_droneu_asmaz(gecikme_kare):
+    # Kartta 20 Aralık: kare gecikmesi hesaba katılmayınca gimbal dönerken drone da aynı yöne kayıyormuş
+    # gibi görünüyor, takip kendini besleyip drone'u 20-50° aşıyor ve kaçırıyordu.
+    dt = 1 / 25
+    drone = (30.0, 10.0)
+    k = Karar()
+    k.konum = (15.0, 0.0)
+    gecmis = [k.konum] * (gecikme_kare + 2)
+    t = 0.0
+    en_uzak = 0.0
+    while t < 15:
+        gx, gy = gecmis[-1 - gecikme_kare]
+        px, py = gecmis[-2 - gecikme_kare]
+        ex = (drone[0] - gx) / tm.KAMERA_YARI_FOV[0]
+        ey = -(drone[1] - gy) / tm.KAMERA_YARI_FOV[1]
+        bulanik = abs(gx - px) + abs(gy - py) > 1.0
+        tespit = (ex, ey) if abs(ex) < 1 and abs(ey) < 1 and not bulanik else None
+        k.adim(t, tespit)
+        gecmis.append(k.konum)
+        if k.durum == TAKIP:
+            en_uzak = max(en_uzak, abs(k.konum[0] - drone[0]), abs(k.konum[1] - drone[1]))
+        t += dt
+    assert k.gecisler == [(0.0, TAKIP)] or [d for _, d in k.gecisler] == [TAKIP]
+    assert abs(k.konum[0] - drone[0]) < 2 and abs(k.konum[1] - drone[1]) < 2
+    assert en_uzak < 17  # başlangıç hatası 15°; aşma yok
