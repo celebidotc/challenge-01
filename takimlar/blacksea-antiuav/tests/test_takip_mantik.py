@@ -324,3 +324,10 @@ def test_ses_durumunda_tilt_inip_kalkmaz():
         t += DT
     assert k.durum == SES
     assert max(ys) - min(ys) < 1e-6 and ys[-1] == 0.0
+
+
+def test_tilt_asagi_sinir_mekanik_takozdan_once():
+    k = Karar()
+    k.konum = (0.0, -25.0)
+    kos(k, 0, 2, tespit=lambda t, k: (0.0, 0.9))  # drone hep aşağıda
+    assert k.konum[1] == pytest.approx(tm.Y_ALT) and tm.Y_ALT == -30.0
