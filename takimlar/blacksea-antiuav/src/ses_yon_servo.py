@@ -88,7 +88,7 @@ def arguman_ayristir(argv=None) -> argparse.Namespace:
     p.add_argument("--fs", type=int, default=44100)
     p.add_argument("--blok", type=int, default=4096, help="Blok uzunluğu, örnek (4096 ≈ 93 ms)")
     p.add_argument("--mik-arasi-cm", type=float, default=21.0, help="İki mikrofonun ses delikleri arası (final düzenekte 21 cm ölçüldü)")
-    p.add_argument("--kazanc1", type=float, default=1.43, help="Kanal 1 kazancı (kanal 0 = 1.0)")
+    p.add_argument("--kazanc1", type=float, default=1.0, help="Kanal 1 kazancı (kanal 0 = 1.0)")
     p.add_argument("--takas-yok", action="store_true",
                    help="Kanal takasını kapat (kanal 0 fiziksel olarak SOLDAYSA)")
     p.add_argument("--esik", type=float, default=2.5, help="Sessizlik eşiği: gürültü tabanının katı")

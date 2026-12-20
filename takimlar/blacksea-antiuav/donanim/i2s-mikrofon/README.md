@@ -94,7 +94,7 @@ kayıtta her 125 ms'de bir bozulma oluyordu ve küçük tamponla `arecord` I/O h
   varsayılan olarak kanalları takas eder (`kanal_takas=True`). Mikrofonlar düzenekte yer
   değiştirirse bu test tekrarlanmalıdır.
 - **Kanal seviyeleri farklı:** Aynı ses kaynağında kanal 1, kanal 0'dan yaklaşık %25-35 düşük
-  çıktı. Kod kanal 1'e varsayılan olarak `1.43` kazanç uygular. Yeniden ölçmek için:
+  çıktı. Final düzenekte bu oran denemeden denemeye değişti (aşağıda); kod kazanç düzeltmesi yapmaz. Ölçmek için:
   `python3 takimlar/blacksea-antiuav/src/ses_yon_servo.py --kazanc-olc 5`.
 - **Uzaktan duyma (kapalı oda, telefondan orta seste drone sesi):** Sessizlikte RMS yaklaşık 850
   çıktı (24 bit ölçekte). Drone sesi 1 m'de 5-7 bin, 3 m'de 3,4-5 bin, 5 m'de 3,3-4,9 bin
@@ -104,3 +104,52 @@ kayıtta her 125 ms'de bir bozulma oluyordu ve küçük tamponla `arecord` I/O h
   varsayılanı bu değerdir (`mik_arasi_m = 0.21`, `--mik-arasi-cm 21`). Mikrofonlar yer değiştirirse
   yeniden ölçülüp girilmelidir, çünkü yön açısı doğrudan bu değere bağlıdır. 21 cm'de iki mikrofon
   arasındaki en büyük gecikme yaklaşık 27 örnektir (44100 Hz). Tam öndeki açı çözünürlüğü yaklaşık 2°'dir.
+
+## Final düzenekte yön testi (20 Aralık 2026)
+
+Mikrofonlar 21 cm arayla son yerlerine monte edildikten sonra kapalı odada telefondan drone sesi
+çalınarak 45 saniyelik kayıt alındı. Analiz 1 saniyelik bloklarla, GCC-PHAT ile yapıldı. Senaryo:
+sağ mikrofona yakın başla ve aynı hizada uzaklaş, aynı uzaklıkta sola geç, sola yaklaş, sonra
+ortadan yaklaşıp uzaklaş.
+
+| Aşama | Ölçülen açı (pozitif = sağ) |
+|---|---|
+| Sağ mikrofonun önünden uzaklaşma (1–10 s) | +31° → +7° (uzaklaştıkça öne doğru) |
+| Aynı uzaklıkta sola geçiş (yaklaşık 11–13 s, 2–3 s sürdü) | +4° → −9° |
+| Sol mikrofona yaklaşma (14–22 s) | −12° → −53° (yaklaştıkça sola doğru) |
+| Ortaya geçiş (23–25 s) | −53° → −22° |
+| Orta hizada uzaklaşma (26–39 s) | −3° ile +2° arası |
+
+- **Kanal eşleşmesi değişmedi:** Ses önce kanal 0'a ulaşıyor; kanal 0 sağdaki mikrofon.
+  `kanal_takas=True` doğru.
+- **Kanal seviyeleri:** Bu denemede kanal 1 kanal 0'dan yaklaşık 1,4 kat yüksekti; aşağıdaki
+  ikinci denemede ise tersine yaklaşık 0,5 katıydı (16 Aralık'ta ~0,7). Oran ses kaynağının
+  konumuna ve oda yansımalarına göre değişiyor, sabit bir mikrofon farkı görülmedi. Bu yüzden kod
+  kazanç düzeltmesi yapmaz (`kazanclar=(1.0, 1.0)`). GCC-PHAT faz farkına baktığı için yön hesabı
+  seviyeden etkilenmez.
+- **İlk kayıtta kanal 1 tamamen sıfırdı** (mikrofon 2 veri göndermiyordu). Bağlantılar kontrol
+  edildikten sonraki ikinci kayıtta iki kanal da çalıştı; yukarıdaki sonuçlar bu kayıttandır.
+- Ses kesildikten sonraki sessiz saniyelerde düşük güvenle sabit −70° civarı bir yön çıktı
+  (ortamdaki başka bir gürültü kaynağı). Canlı koddaki sessizlik eşiği bu tür düşük seviyeli blokları
+  elemek içindir.
+
+### İkinci deneme: sabit noktalar
+
+Aynı düzenekte, telefon yaklaşık sabit uzaklıkta tutularak sırayla tam sağ, sağ çapraz, sol çapraz
+ve tam sol noktalarında beklendi (konumlar göz kararı; kaydın ilk ve son 2–3 saniyesi yürüme).
+
+| Nokta | Beklenen | Ölçülen |
+|---|---|---|
+| Tam sağ (1–4 s) | +90° | +65° ile +73° |
+| Sağ çapraz (5–11 s) | yaklaşık +45° | +17° ile +29° |
+| Sol çapraz (13–20 s) | yaklaşık −45° | −28° ile −63° (çoğu −55° ile −63°) |
+| Tam sol (21–30 s) | −90° | −51° ile −74° (çoğu −67° ile −74°) |
+
+- **Yön işareti her noktada doğru:** sağdaki noktalar pozitif, soldakiler negatif.
+- **Tam yanlarda açı ±70° civarında kalıyor.** İki mikrofonlu dizide yana yakın açılarda gecikme
+  çok az değiştiği için (asin eğrisinin düz kısmı) bu beklenen bir sınırdır.
+- **Çaprazlar simetrik çıkmadı** (sağ ~+20°, sol ~−60°). Konumlar göz kararı olduğu ve oda
+  yansımaları olduğu için bunun ne kadarı ölçüm hatası, ne kadarı konum farkı ayrılamadı.
+- **Sonuç:** Ölçülen açı yönü ve kabaca büyüklüğü verir; hassas bir açı ölçümü değildir. Pan
+  servosu sesi tam öne getirene kadar küçük adımlarla döndüğü için asıl önemli olan tam öndeki
+  doğruluktur; ilk denemede orta hiza −3° ile +2° arasında ölçüldü.
