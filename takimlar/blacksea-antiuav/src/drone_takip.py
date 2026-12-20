@@ -31,7 +31,7 @@ from gimbal_senaryo import Gimbal, yumusak_git  # noqa: E402
 from servo_pwm import PAN_MAKS_US, PAN_MIN_US, PAN_PIN, TILT_PIN, SahteServo, SysfsServo  # noqa: E402
 from ses_yon import AciYumusatici, SesYonAyar, SesYonKestirici  # noqa: E402
 from ses_yon_servo import arecord_bloklari  # noqa: E402
-from izci import DUSUK_ESIK, IZCI_SURE_S, SablonIzci, kutu_sec  # noqa: E402
+from izci import DUSUK_ESIK, IZCI_SURE_S, SablonIzci, YanlisAlarmMaskesi, kutu_acisi, kutu_sec  # noqa: E402
 from takip_mantik import KAMERA_YARI_FOV, Karar, SesOlayi  # noqa: E402
 
 # Kartta 20 Aralık 2026: final düzenekte mikrofon açısının işareti ters çıktı (sağdaki ses negatif).
@@ -193,6 +193,9 @@ def main():
                    help="adim: dur-bak-dön (varsayılan, gecikmeye dayanıklı); surekli: her karede düzelt")
     p.add_argument("--en-buyuk-kutu", action="store_true",
                    help="aynı karede eşiği geçen birden fazla kutu varsa alanı en büyük olanı takip et")
+    p.add_argument("--ogren-s", type=float, default=3.0,
+                   help="açılışta bu kadar sn görülen kutular sabit yanlış alarm sayılıp yok sayılır (drone'u sokmayın)")
+    p.add_argument("--yoksay", default="", help="elle yok sayılacak mutlak açılar: 'x,y;x,y' (derece)")
     p.add_argument("--fov-olc", action="store_true",
                    help="görüş açısını ölç: drone (ya da modelin gördüğü bir nesne) karşıda sabit dururken çalıştır")
     p.add_argument("--kamera-ters-x", action="store_true",
@@ -249,6 +252,11 @@ def main():
     n = 0
     fps, son_kare_t = 0.0, time.monotonic()
     izci = SablonIzci()
+    maske = YanlisAlarmMaskesi()
+    for parca in filter(None, a.yoksay.split(";")):
+        maske.ekle(tuple(float(v) for v in parca.split(",")))
+    if a.ogren_s > 0:
+        print(f"İlk {a.ogren_s:.0f} sn drone'u görüntüye sokmayın: sabit yanlış alarmlar öğreniliyor...", flush=True)
     son_kutu, son_gercek_t = None, -1e9
     try:
         while a.sure <= 0 or time.monotonic() - bas < a.sure:
@@ -261,6 +269,18 @@ def main():
             simdi = time.monotonic()
             fps = 0.9 * fps + 0.1 / max(simdi - son_kare_t, 1e-3)
             son_kare_t = simdi
+            # Sabit yanlış alarmlar: açılışta öğren, sonra o açılara düşen kutuları at
+            if len(kutular):
+                acilar = [kutu_acisi(k, gimbal.konum, yari_fov, W, H) for k in kutular]
+                if simdi - bas < a.ogren_s:
+                    for k, aci in zip(kutular, acilar):
+                        if k[4] >= a.esik and not maske.maskeli_mi(aci):
+                            maske.ekle(aci)
+                            print(f"\n[{simdi - bas:6.1f} s] yanlış alarm öğrenildi: açı ({aci[0]:+.0f},{aci[1]:+.0f}) "
+                                  f"skor {k[4]:.2f} (elle: --yoksay {aci[0]:.0f},{aci[1]:.0f})", flush=True)
+                    kutular = kutular[:0]
+                else:
+                    kutular = kutular[[not maske.maskeli_mi(aci) for aci in acilar]]
             # Kutu seçimi: model (eşik + takipte yakın zayıf kutular), yoksa şablon izci (en fazla 1 sn)
             gri = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
             takipte = simdi - son_gercek_t < IZCI_SURE_S

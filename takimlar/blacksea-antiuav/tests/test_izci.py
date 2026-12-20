@@ -63,3 +63,16 @@ def test_en_buyuk_kutu_secenegi():
     assert kutu_sec(k, 0.3, None)[4] == 0.7                      # varsayılan: en yüksek skor
     assert kutu_sec(k, 0.3, None, en_buyuk=True)[4] == 0.5       # seçenek: en büyük alan
     assert kutu_sec(k[2:], 0.3, None, en_buyuk=True) is None     # eşiği geçmeyen büyük de olsa seçilmez
+
+
+def test_yanlis_alarm_maskesi_sabit_nesneyi_yok_sayar():
+    from izci import YanlisAlarmMaskesi, kutu_acisi
+    W, H, fov = 640, 360, (45.7, 17.3)
+    alarm = [400, 20, 430, 50, 0.8]           # tavandaki yangın alarmı, gimbal (0, 0) iken
+    m = YanlisAlarmMaskesi()
+    m.ekle(kutu_acisi(alarm, (0, 0), fov, W, H))
+    # gimbal sağa 10° dönünce alarm görüntüde sola kayar ama mutlak açısı aynı: yine maskeli
+    kayik = [400 - 10 / fov[0] * W / 2, 20, 430 - 10 / fov[0] * W / 2, 50, 0.8]
+    assert m.maskeli_mi(kutu_acisi(kayik, (10, 0), fov, W, H))
+    drone = [300, 160, 340, 200, 0.6]
+    assert not m.maskeli_mi(kutu_acisi(drone, (0, 0), fov, W, H))

@@ -98,3 +98,35 @@ class SablonIzci:
             return None
         self.kutu = (float(ax0 + mx), float(ay0 + my), float(ax0 + mx + tw), float(ay0 + my + th))
         return self.kutu, float(en_iyi)
+
+
+MASKE_YARICAP = 4.0    # derece: öğrenilen yanlış alarmın bu kadar çevresindeki kutular yok sayılır
+
+
+class YanlisAlarmMaskesi:
+    """Sabit yanlış alarmları (tavandaki yangın alarmı gibi) gimbal'in mutlak açısıyla hatırlar.
+
+    Kartta (20 Aralık) tavandaki yangın alarmı model tarafından 0,8 skorla drone sanılıyordu.
+    Açılışta (drone yokken) birkaç saniye görülen kutuların mutlak açıları (gimbal açısı + kutunun
+    merkezden açısal kayması) kaydedilir; sonra o açılara düşen kutular takipte kullanılmaz.
+    ``--yoksay`` ile elle de açı verilebilir.
+    """
+
+    def __init__(self, yaricap: float = MASKE_YARICAP):
+        self.yaricap = yaricap
+        self.noktalar: list = []
+
+    def ekle(self, aci: Tuple[float, float]) -> None:
+        if not self.maskeli_mi(aci):
+            self.noktalar.append((float(aci[0]), float(aci[1])))
+
+    def maskeli_mi(self, aci: Tuple[float, float]) -> bool:
+        return any(math.hypot(aci[0] - x, aci[1] - y) <= self.yaricap for x, y in self.noktalar)
+
+
+def kutu_acisi(k: Sequence[float], gimbal: Tuple[float, float], yari_fov: Tuple[float, float],
+               W: int, H: int) -> Tuple[float, float]:
+    """Kutu merkezinin mutlak açısı (x sağ, y yukarı pozitif, derece)."""
+    cx, cy = _merkez(k)
+    ex, ey = (cx - W / 2) / (W / 2), (cy - H / 2) / (H / 2)
+    return gimbal[0] + ex * yari_fov[0], gimbal[1] - ey * yari_fov[1]
