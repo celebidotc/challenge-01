@@ -26,12 +26,12 @@ def kos(k, bas, sure, ses=None, tespit=None):
     return t
 
 
-def test_sessizlikte_tarama_rotasini_izler():
-    k = Karar()
+def test_tarama_acikken_rotayi_izler():
+    k = Karar(tarama=True)
     kos(k, 0, 30)
     assert k.durum == TARAMA and not k.gecisler
     # tarama sıralarına uğradı: x her iki uca, y üç sıranın hepsine gitti
-    k2, xs, ys = Karar(), [], []
+    k2, xs, ys = Karar(tarama=True), [], []
     t = 0.0
     while t < 40:
         x, y = k2.adim(t, None)
@@ -153,7 +153,7 @@ def test_kalman_tespit_kacinca_tahminle_devam_eder():
 def test_taramada_bulanik_tek_tespitte_durup_dogrular_ve_takibe_gecer():
     # Drone dünyada sabit (40, 20). Gimbal hareket ederken bulanıklık yüzünden yalnızca her 4 karede bir
     # görülür (3 karede 2 kuralı tek başına asla sağlanmaz); gimbal durunca her karede görülür.
-    k = Karar()
+    k = Karar(tarama=True)
     drone = (40.0, 20.0)
     onceki = [k.konum]
     sayac = [0]
@@ -281,3 +281,33 @@ def test_tilt_yukari_sinir_30():
     kos(k, 0, 2, tespit=lambda t, k: (0.0, -0.9))  # drone hep yukarıda
     assert k.konum[1] == pytest.approx(tm.Y_UST)
     assert tm.Y_UST == 30.0
+
+
+def test_varsayilan_tarama_yok_ortada_bekler():
+    k = Karar()
+    kos(k, 0, 20)
+    assert k.konum == (0.0, 0.0) and not k.gecisler
+
+
+def test_ses_bitince_5_sn_bekler_sonra_orijine_doner():
+    k = Karar()
+    t = kos(k, 0, 3, ses=lambda t: (-40.0, None))
+    assert k.durum == SES and k.konum[0] == pytest.approx(-40, abs=2)
+    son_ses = t
+    # ses kesildi: 5 sn dolmadan yerinde kalır (yalnızca SES'teki tilt bekleme seviyesi)
+    t = kos(k, t, 4.5)
+    assert k.konum[0] == pytest.approx(-40, abs=2)
+    t = kos(k, t, 4)  # 5 sn geçti + dönüş süresi
+    assert t - son_ses > tm.ORIJINE_DON_S
+    assert k.konum == pytest.approx((0.0, 0.0), abs=1e-6)
+
+
+def test_drone_kaybolunca_5_sn_sonra_orijine_doner():
+    k = Karar()
+    k.konum = (20.0, 10.0)
+    t = kos(k, 0, 1, tespit=lambda t, k: (0.0, 0.0))
+    assert k.durum == TAKIP
+    t = kos(k, t, 4)
+    assert k.konum == pytest.approx((20.0, 10.0), abs=1)
+    kos(k, t, 3)
+    assert k.konum == pytest.approx((0.0, 0.0), abs=1e-6)

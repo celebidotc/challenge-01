@@ -35,6 +35,10 @@ TARAMA, SES, TAKIP = "TARAMA", "SES", "TAKIP"
 # (drone genelde ufkun üstünde olur). Eski köşe rotası (±45) aradaki bantları hiç görmüyordu.
 TARAMA_NOKTALARI: List[Nokta] = [(-90.0, 20.0), (90.0, 20.0), (90.0, 0.0), (-90.0, 0.0), (-90.0, -20.0), (90.0, -20.0)]
 TARAMA_HIZ_DPS = 30.0
+# Varsayılan: tarama yok (20 Aralık, Ömer'in isteği). Gimbal ortada başlar, ses gelince döner; ORIJINE_DON_S
+# boyunca ne kararlı ses ne tespit olursa orijine döner. TARAMA durumu bu kipte "bekleme" demektir.
+ORIJINE_DON_S = 5.0
+ORIJIN_HIZ_DPS = 30.0
 
 # Ses kararlılık kuralı
 SES_PENCERE_S = 1.0
@@ -139,6 +143,7 @@ class Karar:
     yari_fov: Nokta = KAMERA_YARI_FOV
     kazanc: float = TAKIP_KAZANC
     maks_adim: float = TAKIP_MAKS_ADIM
+    tarama: bool = False           # False: tarama yok; olduğu yerde bekler, 5 sn hiçbir şey yoksa orijine döner
     takip_kip: str = "adim"        # "adim": dur-bak-dön; "surekli": her karede düzelt (Kalman)
     _adim_hedef: Optional[Nokta] = None
     _son_bakis: Optional[Tuple[float, Nokta]] = None
@@ -262,7 +267,7 @@ class Karar:
                 elif t - self._tilt_vardi_t >= SES_TILT_BEKLE_S:
                     self._tilt_sira += 1
                     self._tilt_vardi_t = None
-        else:
+        elif self.tarama:
             hedef = TARAMA_NOKTALARI[self._tarama_hedef]
             uzak = math.hypot(hedef[0] - x, hedef[1] - y)
             adim = TARAMA_HIZ_DPS * dt
@@ -272,6 +277,9 @@ class Karar:
             elif uzak > 0:
                 x += (hedef[0] - x) / uzak * adim
                 y += (hedef[1] - y) / uzak * adim
+        elif t - max(self._son_kararli_ses_t, self._son_tespit_t) >= ORIJINE_DON_S:
+            # Bekleme: ne ses ne drone -> yavaşça orijine dön, orada bekle
+            x, y = _yaklas(x, 0.0, ORIJIN_HIZ_DPS * dt), _yaklas(y, 0.0, ORIJIN_HIZ_DPS * dt)
         self.konum = _kirp((x, y))
         self._gecmis.append((t, self.konum))
         return self.konum

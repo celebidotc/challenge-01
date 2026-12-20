@@ -162,6 +162,7 @@ def main():
                    help="kamera+model gecikmesi, sn (takip drone'u aşıp salınıyorsa büyüt, geç kalıyorsa küçült)")
     p.add_argument("--fov", default=f"{KAMERA_YARI_FOV[0]},{KAMERA_YARI_FOV[1]}",
                    help="kameranın yatay,dikey yarım görüş açısı (derece); --fov-olc ile ölçülür")
+    p.add_argument("--tarama", action="store_true", help="ses/drone yokken tarama rotasını dolaş (varsayılan: bekle)")
     p.add_argument("--takip", choices=("adim", "surekli"), default="adim",
                    help="adim: dur-bak-dön (varsayılan, gecikmeye dayanıklı); surekli: her karede düzelt")
     p.add_argument("--fov-olc", action="store_true",
@@ -188,7 +189,7 @@ def main():
 
     yari_fov = tuple(float(v) for v in a.fov.split(","))
     karar = Karar(mik_sabit=(a.mod == "mutlak"), goruntu_gecikme_s=a.gecikme, yari_fov=yari_fov,
-                  takip_kip=a.takip)
+                  takip_kip=a.takip, tarama=a.tarama)
     kilit = threading.Lock()
     durum = {"ses": (0.0, None, None)}
     if not a.fov_olc:
@@ -248,7 +249,8 @@ def main():
             p_us, t_us = gimbal.git(hedef)
             aci_y = "--" if aci is None else f"{aci:+.0f}"
             olas_y = "" if olas is None else f" drone-ses {olas:.2f}"
-            satir = (f"{ds:6s} | gimbal x {hedef[0]:+5.0f} y {hedef[1]:+4.0f} | ses {seviye:4.1f}x açı {aci_y}{olas_y}"
+            ds_y = "BEKLE" if ds == "TARAMA" and not a.tarama else ds
+            satir = (f"{ds_y:6s} | gimbal x {hedef[0]:+5.0f} y {hedef[1]:+4.0f} | ses {seviye:4.1f}x açı {aci_y}{olas_y}"
                      f" | {'DRONE ' + format(kutular[0][4], '.2f') if len(kutular) else 'görüntü yok'} | model {ms:4.1f} ms | {fps:4.1f} fps")
             sys.stdout.write("\r\033[K" + satir)
             sys.stdout.flush()
