@@ -114,8 +114,10 @@ ortadan yaklaşıp uzaklaş.
 
 | Aşama | Ölçülen açı (pozitif = sağ) |
 |---|---|
-| Sağ mikrofonun önünden uzaklaşma (1–11 s) | +31° → +4° (uzaklaştıkça öne doğru) |
-| Aynı uzaklıkta sola geçiş (12–22 s) | −4° → −53° |
+| Sağ mikrofonun önünden uzaklaşma (1–10 s) | +31° → +7° (uzaklaştıkça öne doğru) |
+| Aynı uzaklıkta sola geçiş (yaklaşık 11–13 s, 2–3 s sürdü) | +4° → −9° |
+| Sol mikrofona yaklaşma (14–22 s) | −12° → −53° (yaklaştıkça sola doğru) |
+| Ortaya geçiş (23–25 s) | −53° → −22° |
 | Orta hizada uzaklaşma (26–39 s) | −3° ile +2° arası |
 
 - **Kanal eşleşmesi değişmedi:** Ses önce kanal 0'a ulaşıyor; kanal 0 sağdaki mikrofon.
