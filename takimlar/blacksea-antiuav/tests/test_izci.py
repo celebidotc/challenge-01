@@ -55,3 +55,11 @@ def test_sablon_izci_nesne_yoksa_kaybeder():
     iz.baslat(_sahne(200, 150, rng), (180, 135, 220, 165))
     bos = (rng.random((360, 640)) * 60).astype(np.uint8)
     assert iz.guncelle(bos) is None
+
+
+def test_en_buyuk_kutu_secenegi():
+    # skoru yüksek ama küçük yanlış alarm + skoru biraz düşük büyük drone
+    k = np.array([[500, 50, 510, 60, 0.7], [100, 100, 180, 160, 0.5], [300, 300, 305, 305, 0.2]])
+    assert kutu_sec(k, 0.3, None)[4] == 0.7                      # varsayılan: en yüksek skor
+    assert kutu_sec(k, 0.3, None, en_buyuk=True)[4] == 0.5       # seçenek: en büyük alan
+    assert kutu_sec(k[2:], 0.3, None, en_buyuk=True) is None     # eşiği geçmeyen büyük de olsa seçilmez

@@ -191,6 +191,8 @@ def main():
     p.add_argument("--tarama", action="store_true", help="ses/drone yokken tarama rotasını dolaş (varsayılan: bekle)")
     p.add_argument("--takip", choices=("adim", "surekli"), default="adim",
                    help="adim: dur-bak-dön (varsayılan, gecikmeye dayanıklı); surekli: her karede düzelt")
+    p.add_argument("--en-buyuk-kutu", action="store_true",
+                   help="aynı karede eşiği geçen birden fazla kutu varsa alanı en büyük olanı takip et")
     p.add_argument("--fov-olc", action="store_true",
                    help="görüş açısını ölç: drone (ya da modelin gördüğü bir nesne) karşıda sabit dururken çalıştır")
     p.add_argument("--kamera-ters-x", action="store_true",
@@ -262,7 +264,7 @@ def main():
             # Kutu seçimi: model (eşik + takipte yakın zayıf kutular), yoksa şablon izci (en fazla 1 sn)
             gri = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
             takipte = simdi - son_gercek_t < IZCI_SURE_S
-            secilen = kutu_sec(kutular, a.esik, son_kutu if takipte else None)
+            secilen = kutu_sec(kutular, a.esik, son_kutu if takipte else None, en_buyuk=a.en_buyuk_kutu)
             kaynak = None
             if secilen is not None:
                 izci.baslat(gri, secilen[:4])

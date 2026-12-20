@@ -30,15 +30,24 @@ def _merkez(k: Sequence[float]) -> Tuple[float, float]:
     return (k[0] + k[2]) / 2.0, (k[1] + k[3]) / 2.0
 
 
+def _alan(k: Sequence[float]) -> float:
+    return max(0.0, k[2] - k[0]) * max(0.0, k[3] - k[1])
+
+
 def kutu_sec(kutular: np.ndarray, esik: float, onceki: Optional[Kutu],
-             dusuk_esik: float = DUSUK_ESIK) -> Optional[np.ndarray]:
+             dusuk_esik: float = DUSUK_ESIK, en_buyuk: bool = False) -> Optional[np.ndarray]:
     """Skora göre azalan ``kutular`` [N,5] içinden kullanılacak kutuyu seçer (yoksa None).
 
     Eşiği geçen en iyi kutu her zaman kabul edilir. Geçen yoksa ve ``onceki`` (son bilinen kutu)
     varsa, ona yakın ve ``dusuk_esik``i geçen en iyi kutu kabul edilir.
+
+    ``en_buyuk``: eşiği geçen birden fazla kutu varsa skoru en yüksek değil, alanı en büyük olan
+    seçilir. Yakındaki drone, uzaktaki küçük yanlış alarmlardan (ışık, desen) genelde büyük görünür;
+    canlı denemede küçük yanlış kutular takibi drone'dan uzaklaştırıyordu (20 Aralık).
     """
-    if len(kutular) and kutular[0][4] >= esik:
-        return kutular[0]
+    gecen = [k for k in kutular if k[4] >= esik]
+    if gecen:
+        return max(gecen, key=_alan) if en_buyuk else gecen[0]
     if onceki is None:
         return None
     ox, oy = _merkez(onceki)
