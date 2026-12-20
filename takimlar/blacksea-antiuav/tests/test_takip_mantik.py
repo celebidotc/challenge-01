@@ -37,7 +37,7 @@ def test_sessizlikte_tarama_rotasini_izler():
         x, y = k2.adim(t, None)
         xs.append(x); ys.append(y); t += DT
     assert max(xs) == pytest.approx(90) and min(xs) == pytest.approx(-90)
-    assert max(ys) == pytest.approx(35) and min(ys) == pytest.approx(-5)
+    assert max(ys) == pytest.approx(25) and min(ys) == pytest.approx(-15)
     # sıralar arası boşluk kameranın dikey görüşünden küçük: arada görülmeyen bant yok
     sira = sorted({n[1] for n in tm.TARAMA_NOKTALARI})
     assert all(b - a <= 2 * tm.KAMERA_YARI_FOV[1] for a, b in zip(sira, sira[1:]))
@@ -133,7 +133,7 @@ def _hareketli_tespit(hiz_dps, kayip=lambda t: False):
 
 
 def test_kalman_hareketli_droneu_geride_kalmadan_izler():
-    k = Karar(goruntu_gecikme_s=0.0)  # bu testte kamera gecikmesiz
+    k = Karar(goruntu_gecikme_s=0.0, takip_kip="surekli")  # bu testte kamera gecikmesiz
     k.konum = (10.0, 10.0)
     kos(k, 0, 4, tespit=_hareketli_tespit(15.0))
     assert k.durum == TAKIP
@@ -142,7 +142,7 @@ def test_kalman_hareketli_droneu_geride_kalmadan_izler():
 
 
 def test_kalman_tespit_kacinca_tahminle_devam_eder():
-    k = Karar(goruntu_gecikme_s=0.0)
+    k = Karar(goruntu_gecikme_s=0.0, takip_kip="surekli")
     k.konum = (10.0, 10.0)
     # 2,0-2,6 sn arası model drone'u görmüyor
     kos(k, 0, 3, tespit=_hareketli_tespit(15.0, kayip=lambda t: 2.0 < t < 2.6))
@@ -204,13 +204,13 @@ def test_gecikmeli_kamerada_takip_droneu_asmaz(gecikme_kare):
 
 
 @pytest.mark.parametrize("fps,fov_orani,gecikme_s", [(10, 1.0, 0.15), (10, 0.63, 0.3), (25, 1.0, 0.3), (25, 0.63, 0.05)])
-def test_hizlanan_droneu_kacirmadan_izler(fps, fov_orani, gecikme_s):
+def test_surekli_kipte_hizlanan_droneu_kacirmadan_izler(fps, fov_orani, gecikme_s):
     # Drone ±40° arasında gidip gelir (en hızlı ~33°/s). Kamera gecikmesi ve görüş açısı ayardakinden farklı
     # olabilir (fov_orani: ayardaki / gerçek). Gimbal karede 4°'den hızlı dönerse görüntü bulanır.
     import math
     dt, lag = 1 / fps, max(1, round(gecikme_s * fps))
     drone = lambda t: (40 * math.sin(t / 1.2), 10 + 10 * math.sin(t / 1.5))  # noqa: E731
-    k = Karar()
+    k = Karar(takip_kip="surekli")
     k.konum = (drone(0)[0] + 10, drone(0)[1] + 4)
     gercek_fov = (k.yari_fov[0] / fov_orani, k.yari_fov[1] / fov_orani)
     gecmis = [k.konum] * (lag + 2)
@@ -247,3 +247,37 @@ def test_ses_durumunda_servo_vizilti_pani_uca_goturmez():
         t += DT
     assert k.durum == SES
     assert k.konum[0] == pytest.approx(5, abs=3)
+
+
+@pytest.mark.parametrize("fps,fov_orani,gecikme_s", [(8, 1.0, 0.3), (15, 0.63, 0.1), (15, 1.2, 0.3), (25, 1.0, 0.4)])
+def test_dur_bak_don_elde_gezdirilen_droneu_izler(fps, fov_orani, gecikme_s):
+    # Varsayılan kip. Drone elde yavaşça gezdiriliyor (en hızlı ~10°/s); gimbal dönerken kare bulanık.
+    import math
+    dt, lag = 1 / fps, max(1, round(gecikme_s * fps))
+    drone = lambda t: (30 * math.sin(t / 3), 10 + 8 * math.sin(t / 4))  # noqa: E731
+    k = Karar()
+    assert k.takip_kip == "adim"
+    k.konum = (drone(0)[0] + 10, drone(0)[1] + 4)
+    gercek_fov = (k.yari_fov[0] / fov_orani, k.yari_fov[1] / fov_orani)
+    gecmis = [k.konum] * (lag + 2)
+    t, en_kotu = 0.0, 0.0
+    while t < 30:
+        d = drone(t)
+        (gx, gy), (px, py) = gecmis[-1 - lag], gecmis[-2 - lag]
+        ex, ey = (d[0] - gx) / gercek_fov[0], -(d[1] - gy) / gercek_fov[1]
+        tespit = (ex, ey) if abs(ex) < 1 and abs(ey) < 1 and abs(gx - px) + abs(gy - py) < 2 else None
+        k.adim(t, tespit)
+        gecmis.append(k.konum)
+        if t > 3:
+            en_kotu = max(en_kotu, math.hypot(k.konum[0] - d[0], k.konum[1] - d[1]))
+        t += dt
+    assert all(d == TAKIP for _, d in k.gecisler)
+    assert en_kotu < 8
+
+
+def test_tilt_yukari_sinir_35():
+    k = Karar()
+    k.konum = (0.0, 30.0)
+    kos(k, 0, 2, tespit=lambda t, k: (0.0, -0.9))  # drone hep yukarıda
+    assert k.konum[1] == pytest.approx(tm.Y_UST)
+    assert tm.Y_UST == 35.0

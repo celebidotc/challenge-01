@@ -162,6 +162,8 @@ def main():
                    help="kamera+model gecikmesi, sn (takip drone'u aşıp salınıyorsa büyüt, geç kalıyorsa küçült)")
     p.add_argument("--fov", default=f"{KAMERA_YARI_FOV[0]},{KAMERA_YARI_FOV[1]}",
                    help="kameranın yatay,dikey yarım görüş açısı (derece); --fov-olc ile ölçülür")
+    p.add_argument("--takip", choices=("adim", "surekli"), default="adim",
+                   help="adim: dur-bak-dön (varsayılan, gecikmeye dayanıklı); surekli: her karede düzelt")
     p.add_argument("--fov-olc", action="store_true",
                    help="görüş açısını ölç: drone (ya da modelin gördüğü bir nesne) karşıda sabit dururken çalıştır")
     p.add_argument("--kamera-ters-x", action="store_true",
@@ -185,7 +187,8 @@ def main():
     gimbal.git((0.0, 0.0))
 
     yari_fov = tuple(float(v) for v in a.fov.split(","))
-    karar = Karar(mik_sabit=(a.mod == "mutlak"), goruntu_gecikme_s=a.gecikme, yari_fov=yari_fov)
+    karar = Karar(mik_sabit=(a.mod == "mutlak"), goruntu_gecikme_s=a.gecikme, yari_fov=yari_fov,
+                  takip_kip=a.takip)
     kilit = threading.Lock()
     durum = {"ses": (0.0, None, None)}
     if not a.fov_olc:

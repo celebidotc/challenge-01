@@ -33,7 +33,7 @@ TARAMA, SES, TAKIP = "TARAMA", "SES", "TAKIP"
 # Tarama rotası (gimbal_senaryo ile aynı köşeler) ve hızı
 # Kameranın dikey görüşü dar (~±11°): tarama, aralarında 20° olan üç yatay sıra halinde yapılır
 # (drone genelde ufkun üstünde olur). Eski köşe rotası (±45) aradaki bantları hiç görmüyordu.
-TARAMA_NOKTALARI: List[Nokta] = [(-90.0, 35.0), (90.0, 35.0), (90.0, 15.0), (-90.0, 15.0), (-90.0, -5.0), (90.0, -5.0)]
+TARAMA_NOKTALARI: List[Nokta] = [(-90.0, 25.0), (90.0, 25.0), (90.0, 5.0), (-90.0, 5.0), (-90.0, -15.0), (90.0, -15.0)]
 TARAMA_HIZ_DPS = 30.0
 
 # Ses kararlılık kuralı
@@ -43,7 +43,7 @@ SES_ACI_ARALIK = 20.0
 SES_MODEL_ESIK = 0.5
 SES_ZAMAN_ASIMI_S = 4.0
 SES_HIZ_DPS = 90.0          # sese dönüş hızı
-SES_TILT_SEVIYELER = (20.0, 5.0, 35.0)  # sesin yönündeyken tilt bu seviyelerde sırayla bekler
+SES_TILT_SEVIYELER = (15.0, 0.0, 30.0)  # sesin yönündeyken tilt bu seviyelerde sırayla bekler
 SES_TILT_BEKLE_S = 1.5    # her seviyede bekleme (servo dururken mikrofon temiz dinler, kamera net görür)
 SES_TILT_HIZ_DPS = 30.0
 SES_SUSTUR_S = 0.3        # SES durumunda gimbal son bu kadar sürede döndüyse ses açısı yok sayılır:
@@ -59,7 +59,7 @@ TAKIP_KAZANC = 3.0              # 1/s: hata her saniye e^-3 oranında kapanır (
 TAKIP_OLU_BOLGE = 1.0           # derece: bundan küçük hata yok sayılır (titreşmesin)
 TAKIP_MAKS_ADIM = 60.0          # derece/s takip dönüş hızı sınırı (çok hızlı dönüş bulanıklık yapar, tespit kaçar)
 KAYIP_S = 1.5
-TESPIT_BEKLE_S = 0.6            # tarama/ses sırasında tek kare tespit gelirse gimbal bu kadar durur:
+TESPIT_BEKLE_S = 1.0            # tarama/ses sırasında tek kare tespit gelirse gimbal bu kadar durur:
                                 # hareket bulanıklığı olmadan sonraki kareler tespiti doğrulayabilsin
 # Kalman filtresi (sabit hız modeli, eksen başına): drone'un mutlak açısı ve açısal hızı
 KALMAN_IVME = 60.0      # süreç gürültüsü: drone'un açısal ivmesi, derece/s² (büyük = hızlı manevraya uyar)
@@ -68,13 +68,24 @@ KALMAN_ONGORU_S = 0.1   # kamera gecikmesine ek olarak bu kadar ileriyi hedefle 
 KALMAN_SONUM = 0.9      # tespit yokken hız her karede bu oranla söner (tahmin sonsuza kaçmasın)
 KALMAN_MAKS_HIZ = 40.0  # kestirilen açısal hız bununla sınırlı, derece/s
 TAHMIN_S = 0.3          # tespit kaçınca en fazla bu kadar süre tahmine göre dön; sonra olduğun yerde bekle
+# Dur-bak-dön takibi (varsayılan): gimbal durur, kamera gecikmesi geçince taze karedeki kutuya göre
+# hedefi hesaplar, oraya hızla döner, yine durur. Sürekli takipte gecikme ve bulanıklık yüzünden elde
+# yavaş gezdirilen drone bile kaçıyordu (20 Aralık kart denemesi).
+ADIM_HIZ_DPS = 120.0     # hedefe dönüş hızı
+ADIM_YERLESME_S = 0.25   # durduktan sonra servo titreşiminin sönmesi için bekleme (kamera gecikmesine ek)
+ADIM_OLU_BOLGE = 2.0     # derece: hedef bundan yakınsa dönme
+ADIM_ONGORU_S = 0.3      # iki bakış arasındaki drone hızıyla bu kadar ileriyi hedefle
+ADIM_MAKS_HIZ = 30.0     # bakışlar arası kestirilen hız sınırı, derece/s
 GORUNTU_GECIKME_S = 0.2   # kamera + model gecikmesi: kare, gimbal'in bu kadar önceki konumunda çekildi.
                           # Bunu hesaba katmazsak gimbal dönerken drone da aynı yöne kayıyormuş gibi görünür
                           # ve takip kendini besleyip drone'u aşar (20 Aralık kart denemesi).
 
 
+Y_UST = 35.0  # tilt yukarı sınırı: +45 tavana bakıyordu, kartta 10° azaltıldı (20 Aralık)
+
+
 def _kirp(n: Nokta) -> Nokta:
-    return (max(-90.0, min(90.0, n[0])), max(-45.0, min(45.0, n[1])))
+    return (max(-90.0, min(90.0, n[0])), max(-45.0, min(Y_UST, n[1])))
 
 
 def _yaklas(a: float, b: float, maks: float) -> float:
@@ -128,6 +139,9 @@ class Karar:
     yari_fov: Nokta = KAMERA_YARI_FOV
     kazanc: float = TAKIP_KAZANC
     maks_adim: float = TAKIP_MAKS_ADIM
+    takip_kip: str = "adim"        # "adim": dur-bak-dön; "surekli": her karede düzelt (Kalman)
+    _adim_hedef: Optional[Nokta] = None
+    _son_bakis: Optional[Tuple[float, Nokta]] = None
     durum: str = TARAMA
     konum: Nokta = (0.0, 0.0)
     _ses: Deque[Tuple[float, Optional[float], Optional[float], float]] = field(default_factory=deque)
@@ -202,7 +216,11 @@ class Karar:
         x, y = self.konum
         if self.durum != TAKIP:
             self._kf = None
-        if self.durum == TAKIP:
+            self._adim_hedef = None
+            self._son_bakis = None
+        if self.durum == TAKIP and self.takip_kip == "adim":
+            x, y = self._adim_takip(t, dt, tespit, x, y)
+        elif self.durum == TAKIP:
             # Ölçüm: drone'un mutlak açısı = gimbal açısı + kutunun merkezden açısal kayması
             # Kare gecikmeli geldiği için kutunun kayması, gimbal'in kare çekildiği andaki konumuna göredir.
             z = None
@@ -255,6 +273,40 @@ class Karar:
         self.konum = _kirp((x, y))
         self._gecmis.append((t, self.konum))
         return self.konum
+
+    def _adim_takip(self, t: float, dt: float, tespit: Optional[Tuple[float, float]], x: float, y: float) -> Nokta:
+        if self._adim_hedef is not None:  # hedefe dönülüyor: bu sırada gelen kareler eski/bulanık, yok say
+            hx, hy = self._adim_hedef
+            m = ADIM_HIZ_DPS * dt
+            x, y = _yaklas(x, hx, m), _yaklas(y, hy, m)
+            if abs(x - hx) < 1e-6 and abs(y - hy) < 1e-6:
+                self._adim_hedef = None
+            return x, y
+        if tespit is None or not self._sabit_mi(t, self.goruntu_gecikme_s + ADIM_YERLESME_S):
+            return x, y  # gimbal yeni durdu: kare gimbal dururken çekilmiş olsun diye bekle
+        z = (x + tespit[0] * self.yari_fov[0], y - tespit[1] * self.yari_fov[1])
+        vx = vy = 0.0
+        if self._son_bakis is not None and 0.05 < t - self._son_bakis[0] < KAYIP_S:
+            (t0, (x0, y0)) = self._son_bakis
+            sinir = ADIM_MAKS_HIZ
+            vx = max(-sinir, min(sinir, (z[0] - x0) / (t - t0)))
+            vy = max(-sinir, min(sinir, (z[1] - y0) / (t - t0)))
+        self._son_bakis = (t, z)
+        hedef = _kirp((z[0] + vx * ADIM_ONGORU_S, z[1] + vy * ADIM_ONGORU_S))
+        if abs(hedef[0] - x) > ADIM_OLU_BOLGE or abs(hedef[1] - y) > ADIM_OLU_BOLGE:
+            self._adim_hedef = hedef
+        return x, y
+
+    def _sabit_mi(self, t: float, sure: float) -> bool:
+        """Gimbal son ``sure`` saniyedir aynı yerde mi (komut geçmişine göre)?"""
+        if not self._gecmis or self._gecmis[0][0] > t - sure:
+            return False
+        for tt, k in reversed(self._gecmis):
+            if abs(k[0] - self.konum[0]) + abs(k[1] - self.konum[1]) > 0.3:
+                return False
+            if tt <= t - sure:
+                return True
+        return True
 
     def _gimbal_dondu_mu(self, t: float, sure: float) -> bool:
         a, b = self._konum_once(t - sure), self.konum
