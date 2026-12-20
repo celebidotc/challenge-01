@@ -4,6 +4,11 @@
 İki INMP441 mikrofondan ``arecord`` ile stereo ses okur, her blokta GCC-PHAT ile sesin
 yönünü bulur ve pan servosunu (HAT pin 33) o yöne çevirir. Sessizlikte servo yerinde kalır.
 
+Drone sesi modeli (``model/drone_ses/ses_dedektor.onnx``, ARM CPU'da onnxruntime) varsayılan olarak
+açıktır: son 1 saniyede drone olasılığı ``--ses-esik`` (0,5) altındaysa servo dönmez. Böylece
+konuşma, kapı sesi gibi drone olmayan seslere dönülmez. Model yüklenemezse uyarı yazılır ve
+yalnızca ses yönüyle çalışılır. Kapatmak için ``--ses-model-yok``.
+
 Kartta örnek kullanım (repo kökünden):
 
     # 1) Servo olmadan, yalnızca açıları ekrana yaz
@@ -38,6 +43,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ses_yon import (AciYumusatici, PanServoEsleme, SesYonAyar,  # noqa: E402
                      SesYonKestirici, kazanc_olc, s32_to_float)
 from servo_pwm import PAN_PIN, servo_ac  # noqa: E402
+from ses_model import VARSAYILAN_MODEL, SesDedektor  # noqa: E402
 
 
 def arecord_bloklari(cihaz: str, fs: int, blok: int) -> Iterator[np.ndarray]:
@@ -112,11 +118,18 @@ def arguman_ayristir(argv=None) -> argparse.Namespace:
                    help="Kanal kazancını ölç ve çık (ses kaynağı ortada olmalı)")
     p.add_argument("--csv", help="Her bloğun sonucunu bu CSV dosyasına yaz")
     p.add_argument("--sessiz-cikti", action="store_true", help="Sessiz blokları yazdırma")
+    p.add_argument("--ses-model", default=VARSAYILAN_MODEL, help="Drone sesi modeli (ONNX)")
+    p.add_argument("--ses-model-yok", action="store_true",
+                   help="Drone sesi modelini kullanma; her sese dön (yalnızca ses yönü)")
+    p.add_argument("--ses-esik", type=float, default=0.5,
+                   help="Drone olasılığı bu değerin altındaysa servo dönmez")
+    p.add_argument("--ses-aralik", type=float, default=0.5,
+                   help="Ses modelinin kaç saniyede bir çalışacağı (son 1 sn'ye bakar)")
     return p.parse_args(argv)
 
 
 def calistir(args: argparse.Namespace, bloklar: Optional[Iterator[np.ndarray]] = None,
-             pan=None, tilt=None) -> int:
+             pan=None, tilt=None, ses_dedektor=None) -> int:
     if bloklar is None:
         bloklar = (wav_bloklari(args.wav, args.blok, gercek_zaman=False) if args.wav
                    else arecord_bloklari(args.cihaz, args.fs, args.blok))
@@ -138,6 +151,15 @@ def calistir(args: argparse.Namespace, bloklar: Optional[Iterator[np.ndarray]] =
     esleme = PanServoEsleme(merkez=args.merkez, yon=-1.0 if args.ters else 1.0,
                             min_aci=args.min_aci, maks_aci=args.maks_aci, mod=args.mod)
 
+    if ses_dedektor is None and not args.ses_model_yok:
+        try:
+            ses_dedektor = SesDedektor(args.ses_model, fs=args.fs, esik=args.ses_esik,
+                                       aralik_s=args.ses_aralik)
+            print(f"Ses modeli: {args.ses_model} (eşik {args.ses_esik})")
+        except Exception as e:  # onnxruntime ya da model dosyası yoksa
+            print(f"UYARI: ses modeli yüklenemedi ({e}); yalnızca ses yönüyle çalışılıyor",
+                  file=sys.stderr)
+
     if pan is None:
         pan = servo_ac(args.pan_pin, args.kuru, "pan")
     if tilt is None and args.tilt_pin is not None:
@@ -145,7 +167,7 @@ def calistir(args: argparse.Namespace, bloklar: Optional[Iterator[np.ndarray]] =
 
     csv = open(args.csv, "w") if args.csv else None
     if csv:
-        csv.write("zaman_s,rms,taban,sesli,guven,aci,yumusak,servo\n")
+        csv.write("zaman_s,rms,taban,sesli,guven,aci,yumusak,drone_olas,servo\n")
 
     try:
         pan.aci_yaz(args.merkez)
@@ -162,19 +184,24 @@ def calistir(args: argparse.Namespace, bloklar: Optional[Iterator[np.ndarray]] =
         for blok in bloklar:
             s = kestirici.isle(blok)
             yumusak = yumusatici.guncelle(s.aci)
-            komut = esleme.komut(yumusak) if s.aci is not None else None
+            olas = ses_dedektor.ekle(blok) if ses_dedektor is not None else None
+            izin = ses_dedektor is None or ses_dedektor.drone_var
+            komut = esleme.komut(yumusak) if (s.aci is not None and izin) else None
             if komut is not None:
                 pan.aci_yaz(komut)
             if csv:
                 csv.write(f"{t:.3f},{s.rms:.6f},{s.taban:.6f},{int(s.sesli)},{s.guven:.3f},"
                           f"{'' if s.aci is None else f'{s.aci:.1f}'},"
-                          f"{'' if yumusak is None else f'{yumusak:.1f}'},{esleme.son_komut:.1f}\n")
+                          f"{'' if yumusak is None else f'{yumusak:.1f}'},"
+                          f"{'' if olas is None else f'{olas:.3f}'},{esleme.son_komut:.1f}\n")
             if s.sesli or not args.sessiz_cikti:
                 oran = s.rms / max(s.taban, 1e-12)
                 aci_yazi = "   --  " if s.aci is None else f"{s.aci:+6.1f}°"
                 yum_yazi = "   --  " if yumusak is None else f"{yumusak:+6.1f}°"
+                drone_yazi = "" if ses_dedektor is None else (
+                    "  drone  -- " if olas is None else f"  drone {olas:.2f}")
                 print(f"{t:7.2f}s  seviye {oran:5.1f}x  güven {s.guven:.2f}  açı {aci_yazi}  "
-                      f"yumuşak {yum_yazi}  servo {esleme.son_komut:5.1f}°"
+                      f"yumuşak {yum_yazi}{drone_yazi}  servo {esleme.son_komut:5.1f}°"
                       f"{'  <-' if komut is not None else ''}", flush=True)
             t += blok_s
     except KeyboardInterrupt:

@@ -65,11 +65,15 @@ Kurulum tamamlandıktan sonra uygulama internet bağlantısı olmadan çalışma
 ```bash
 # Kurulum (repo kök dizininden)
 pip install -r takimlar/blacksea-antiuav/requirements.txt
-# (yapılacak: model dosyası indirme / kurulum.sh adımları)
+# Model dosyaları repodadır (model/), ayrıca indirme gerekmez.
 # Demo düzeneği için mikrofon kurulumu: donanim/i2s-mikrofon/kurulum.sh (yukarıya bakın)
 
-# Uygulamayı çalıştırma
-# (yapılacak: ör. sudo python3 takimlar/blacksea-antiuav/src/drone_takip.py)
+# Uygulamayı çalıştırma (kartta, repo kök dizininden)
+# Ses: drone sesi modeli "drone var" derse pan servosu sesin yönüne döner
+sudo bash -c 'source /opt/t3-edgeai-env; python3 takimlar/blacksea-antiuav/src/ses_yon_servo.py'
+# Görüntü: canlı kamera + drone tespiti, tarayıcıdan http://<kart-ip>:8080
+sudo bash -c 'source /opt/edgeai-gst-apps/scripts/setup_cameras.sh; source /opt/t3-edgeai-env; python3 takimlar/blacksea-antiuav/src/canli.py --yayin 8080'
+# (yapılacak: ikisini birleştiren tek uygulama, src/drone_takip.py)
 
 # test-seti/ ile değerlendirme (repo kök dizininden; degerlendir.sh'ı çalıştırır)
 sudo python3 olcum/calistir.py --takim blacksea-antiuav
@@ -77,7 +81,7 @@ sudo python3 olcum/calistir.py --takim blacksea-antiuav
 
 ## Model
 
-Sistemde kendi eğittiğimiz iki model hızlandırıcıda çalışır.
+Sistemde kendi eğittiğimiz iki model çalışır: görüntü modeli C7x hızlandırıcıda, ses modeli ARM CPU'da.
 
 **1. Görüntü modeli: drone tespiti**
 
