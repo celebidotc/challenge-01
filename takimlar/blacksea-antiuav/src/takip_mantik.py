@@ -33,7 +33,7 @@ TARAMA, SES, TAKIP = "TARAMA", "SES", "TAKIP"
 # Tarama rotası (gimbal_senaryo ile aynı köşeler) ve hızı
 # Kameranın dikey görüşü dar (~±11°): tarama, aralarında 20° olan üç yatay sıra halinde yapılır
 # (drone genelde ufkun üstünde olur). Eski köşe rotası (±45) aradaki bantları hiç görmüyordu.
-TARAMA_NOKTALARI: List[Nokta] = [(-90.0, 20.0), (90.0, 20.0), (90.0, 0.0), (-90.0, 0.0), (-90.0, -20.0), (90.0, -20.0)]
+TARAMA_NOKTALARI: List[Nokta] = [(-90.0, 10.0), (90.0, 10.0), (90.0, -10.0), (-90.0, -10.0), (-90.0, -30.0), (90.0, -30.0)]
 TARAMA_HIZ_DPS = 30.0
 # Varsayılan: tarama yok (20 Aralık, Ömer'in isteği). Gimbal ortada başlar, ses gelince döner; ORIJINE_DON_S
 # boyunca ne kararlı ses ne tespit olursa orijine döner. TARAMA durumu bu kipte "bekleme" demektir.
@@ -47,7 +47,7 @@ SES_ACI_ARALIK = 20.0
 SES_MODEL_ESIK = 0.5
 SES_ZAMAN_ASIMI_S = 4.0
 SES_HIZ_DPS = 90.0          # sese dönüş hızı
-SES_TILT_SEVIYELER = (10.0, 0.0, 25.0)  # sesin yönündeyken tilt bu seviyelerde sırayla bekler
+SES_TILT_SEVIYELER = (0.0,)  # yalnızca 0: ses yönündeyken tilt kendi kendine inip kalkmaz (20 Aralık)  # sesin yönündeyken tilt bu seviyelerde sırayla bekler
 SES_TILT_BEKLE_S = 1.5    # her seviyede bekleme (servo dururken mikrofon temiz dinler, kamera net görür)
 SES_TILT_HIZ_DPS = 30.0
 SES_SUSTUR_S = 0.3        # SES durumunda gimbal son bu kadar sürede döndüyse ses açısı yok sayılır:
@@ -85,7 +85,7 @@ GORUNTU_GECIKME_S = 0.2   # kamera + model gecikmesi: kare, gimbal'in bu kadar �
                           # ve takip kendini besleyip drone'u aşar (20 Aralık kart denemesi).
 
 
-Y_UST = 30.0  # tilt yukarı sınırı: +45 tavana bakıyordu; kartta önce 35'e, sonra %15 daha (30) indirildi (20 Aralık)
+Y_UST = 10.0  # tilt yukarı sınırı: +45 tavana bakıyordu; kartta 35 -> 30 -> 10'a indirildi (20 Aralık)
 
 
 def _kirp(n: Nokta) -> Nokta:

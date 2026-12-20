@@ -37,7 +37,7 @@ def test_tarama_acikken_rotayi_izler():
         x, y = k2.adim(t, None)
         xs.append(x); ys.append(y); t += DT
     assert max(xs) == pytest.approx(90) and min(xs) == pytest.approx(-90)
-    assert max(ys) == pytest.approx(20) and min(ys) == pytest.approx(-20)
+    assert max(ys) == pytest.approx(10) and min(ys) == pytest.approx(-30)
     # sıralar arası boşluk kameranın dikey görüşünden küçük: arada görülmeyen bant yok
     sira = sorted({n[1] for n in tm.TARAMA_NOKTALARI})
     assert all(b - a <= 2 * tm.KAMERA_YARI_FOV[1] for a, b in zip(sira, sira[1:]))
@@ -80,8 +80,8 @@ def test_goreli_modda_aci_kameraya_gore():
 
 
 def test_goruntu_takibi_kutuyu_ortaya_getirir():
-    """Drone sabit bir yönde (x=+20, y=+15): kutu konumu gimbal'in o yöne uzaklığından hesaplanır."""
-    hedef = (20.0, 15.0)
+    """Drone sabit bir yönde (x=+20, y=+5): kutu konumu gimbal'in o yöne uzaklığından hesaplanır."""
+    hedef = (20.0, 5.0)
 
     def tespit(t, k):
         ex = (hedef[0] - k.konum[0]) / tm.KAMERA_YARI_FOV[0]
@@ -89,10 +89,10 @@ def test_goruntu_takibi_kutuyu_ortaya_getirir():
         return (ex, ey) if abs(ex) < 1 and abs(ey) < 1 else None
 
     k = Karar()
-    k.konum = (10.0, 5.0)
+    k.konum = (10.0, -5.0)
     kos(k, 0, 3, tespit=tespit)
     assert k.durum == TAKIP
-    assert k.konum[0] == pytest.approx(20, abs=2) and k.konum[1] == pytest.approx(15, abs=2)
+    assert k.konum[0] == pytest.approx(20, abs=2) and k.konum[1] == pytest.approx(5, abs=2)
     # karede en fazla TAKIP_MAKS_ADIM derece
     k2 = Karar()
     k2.konum = (0.0, 0.0)
@@ -154,7 +154,7 @@ def test_taramada_bulanik_tek_tespitte_durup_dogrular_ve_takibe_gecer():
     # Drone dünyada sabit (40, 20). Gimbal hareket ederken bulanıklık yüzünden yalnızca her 4 karede bir
     # görülür (3 karede 2 kuralı tek başına asla sağlanmaz); gimbal durunca her karede görülür.
     k = Karar(tarama=True)
-    drone = (40.0, 20.0)
+    drone = (40.0, 5.0)
     onceki = [k.konum]
     sayac = [0]
 
@@ -209,7 +209,7 @@ def test_surekli_kipte_hizlanan_droneu_kacirmadan_izler(fps, fov_orani, gecikme_
     # olabilir (fov_orani: ayardaki / gerçek). Gimbal karede 4°'den hızlı dönerse görüntü bulanır.
     import math
     dt, lag = 1 / fps, max(1, round(gecikme_s * fps))
-    drone = lambda t: (40 * math.sin(t / 1.2), 10 + 10 * math.sin(t / 1.5))  # noqa: E731
+    drone = lambda t: (40 * math.sin(t / 1.2), -10 + 10 * math.sin(t / 1.5))  # noqa: E731
     k = Karar(takip_kip="surekli")
     k.konum = (drone(0)[0] + 10, drone(0)[1] + 4)
     gercek_fov = (k.yari_fov[0] / fov_orani, k.yari_fov[1] / fov_orani)
@@ -254,7 +254,7 @@ def test_dur_bak_don_elde_gezdirilen_droneu_izler(fps, fov_orani, gecikme_s):
     # Varsayılan kip. Drone elde yavaşça gezdiriliyor (en hızlı ~10°/s); gimbal dönerken kare bulanık.
     import math
     dt, lag = 1 / fps, max(1, round(gecikme_s * fps))
-    drone = lambda t: (30 * math.sin(t / 3), 10 + 8 * math.sin(t / 4))  # noqa: E731
+    drone = lambda t: (30 * math.sin(t / 3), -8 + 8 * math.sin(t / 4))  # noqa: E731
     k = Karar()
     assert k.takip_kip == "adim"
     k.konum = (drone(0)[0] + 10, drone(0)[1] + 4)
@@ -275,12 +275,12 @@ def test_dur_bak_don_elde_gezdirilen_droneu_izler(fps, fov_orani, gecikme_s):
     assert en_kotu < 8
 
 
-def test_tilt_yukari_sinir_30():
+def test_tilt_yukari_sinir_10():
     k = Karar()
-    k.konum = (0.0, 25.0)
+    k.konum = (0.0, 5.0)
     kos(k, 0, 2, tespit=lambda t, k: (0.0, -0.9))  # drone hep yukarıda
     assert k.konum[1] == pytest.approx(tm.Y_UST)
-    assert tm.Y_UST == 30.0
+    assert tm.Y_UST == 10.0
 
 
 def test_varsayilan_tarama_yok_ortada_bekler():
@@ -311,3 +311,16 @@ def test_drone_kaybolunca_5_sn_sonra_orijine_doner():
     assert k.konum == pytest.approx((20.0, 10.0), abs=1)
     kos(k, t, 3)
     assert k.konum == pytest.approx((0.0, 0.0), abs=1e-6)
+
+
+def test_ses_durumunda_tilt_inip_kalkmaz():
+    k = Karar()
+    kos(k, 0, 1, ses=lambda t: (20.0, None))
+    ys = []
+    t = 1.0
+    while t < 8:
+        k.ses_ekle(SesOlayi(t, 20.0))
+        ys.append(k.adim(t, None)[1])
+        t += DT
+    assert k.durum == SES
+    assert max(ys) - min(ys) < 1e-6 and ys[-1] == 0.0
