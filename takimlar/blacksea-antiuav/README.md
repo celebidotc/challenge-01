@@ -229,7 +229,7 @@ Sahaya geçiş için sıradaki adımlar: kendi kameramızla ayrı bir günde çe
 
 Videoda düzenek (solda) ve kartın canlı görüntü yayını (dizüstü bilgisayarda, `http://<kart-ip>:8080`) birlikte görünür. Uygulama "Kurulum ve çalıştırma" bölümündeki komutla, `src/drone_takip.py --en-buyuk-kutu` ile çalıştırıldı; tüm hesaplama T3-GEM-O1 üzerindedir, bilgisayar yalnızca yayını gösterir.
 
-**Çekim koşulu hakkında açık not:** Demo 20 Aralık 2026 akşamı, teslimden kısa süre önce çekildi. Dışarısı karanlık olduğu için çekim iç mekânda yapıldı; iç mekânda drone uçurmak güvenli olmadığından **drone uçurulmadı, elde tutularak** hareket ettirildi. Bu yüzden videodaki ses, mesafe ve hareket gerçek bir uçuştan farklıdır; videoyu uçuş başarımının ölçümü olarak değil, sistemin kartta canlı çalıştığının gösterimi olarak sunuyoruz. Takımımız sonraki aşamalara kalırsa, aynı sistemi **dış mekânda, drone uçarken** yeniden çekip paylaşacağız.
+**Çekim koşulu hakkında açık not:** Demo 20 Aralık 2026 akşamı, teslimden kısa süre önce çekildi. Servolar laboratuvardaki DC güç kaynağından beslendiği için (kartın 5V hattı servolara yetmiyor; "Donanım düzeneği" bölümü) düzenek dışarı taşınamadı, ayrıca çekim saatinde dışarısı karanlıktı. Bu yüzden çekim iç mekânda yapıldı; iç mekânda drone uçurmak güvenli olmadığından **drone uçurulmadı, elde tutularak** hareket ettirildi. Bu yüzden videodaki ses, mesafe ve hareket gerçek bir uçuştan farklıdır; videoyu uçuş başarımının ölçümü olarak değil, sistemin kartta canlı çalıştığının gösterimi olarak sunuyoruz. Takımımız sonraki aşamalara kalırsa, aynı sistemi **dış mekânda, drone uçarken** yeniden çekip paylaşacağız.
 
 Sistemin hedeflediği akış (uçuşlu çekimde gösterilecek):
 
