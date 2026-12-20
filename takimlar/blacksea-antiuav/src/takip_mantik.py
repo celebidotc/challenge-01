@@ -88,13 +88,8 @@ GORUNTU_GECIKME_S = 0.2   # kamera + model gecikmesi: kare, gimbal'in bu kadar �
 Y_UST = 10.0  # tilt yukarı sınırı: +45 tavana bakıyordu; kartta 35 -> 30 -> 10'a indirildi (20 Aralık)
 
 
-Y_ALT = -30.0  # tilt aşağı sınırı: düzenekte y=0'da kamera yerden ~30° yukarı bakıyor ve servoların arkası
-               # tilt'in yere paralelden aşağı inmesini mekanik olarak engelliyor (20 Aralık). -30'un altı
-               # servoyu takoza bastırır (zorlanma, vızıltı, komut edilen ile gerçek açı farkı).
-
-
 def _kirp(n: Nokta) -> Nokta:
-    return (max(-90.0, min(90.0, n[0])), max(Y_ALT, min(Y_UST, n[1])))
+    return (max(-90.0, min(90.0, n[0])), max(-45.0, min(Y_UST, n[1])))
 
 
 def _yaklas(a: float, b: float, maks: float) -> float:
